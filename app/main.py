@@ -2,21 +2,26 @@
 """Localhost-only FastAPI backend for the AI-Assisted VAPT Automation Web GUI."""
 from __future__ import annotations
 
+import hashlib
 import hmac
+import io
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+import threading
+import time
+import struct
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
 
 import requests
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -26,6 +31,12 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR / "ingest"))
 sys.path.insert(0, str(SCRIPTS_DIR / "reporting"))
 
+from analysis_pipeline import analyze as analyze_artifact, detect_type, enrich_stream, extract as extract_artifact, external_preview  # noqa: E402
+from finding_common import cvss31  # noqa: E402
+from apk_static import MAX_APK_BYTES, apk_to_files  # noqa: E402
+from engagement_report import build_markdown as build_engagement_markdown  # noqa: E402
+from app import db as store  # noqa: E402
+from vapt_ai import OPENROUTER_DEMO_MODEL  # noqa: E402
 from vapt_ai import (  # noqa: E402
     DEFAULT_OLLAMA_URL,
     call_ollama,
@@ -47,6 +58,12 @@ from calc_cvss import score_vector  # noqa: E402
 from diff_draft import analyze_diff  # noqa: E402
 
 MAX_ANALYZE_BYTES = 2 * 1024 * 1024
+APP_MODE = os.environ.get("VAPT_STUDIO_MODE", "local")
+if APP_MODE not in {"local", "openrouter-demo"}:
+    raise RuntimeError("VAPT_STUDIO_MODE must be local or openrouter-demo")
+APP_PORT = os.environ.get("VAPT_STUDIO_PORT", "8002" if APP_MODE == "openrouter-demo" else "8000")
+if APP_PORT not in {"8000", "8001", "8002", "8003"}:
+    raise RuntimeError("Unsupported local GUI port")
 
 STATIC_DIR = ROOT / "app" / "static"
 DELIVERABLES_DIR = ROOT / "deliverables"
@@ -56,6 +73,39 @@ EVIDENCE_LOG = ROOT / "evidence" / "validation-log.md"
 BENCHMARKS_MD = ROOT / "lab" / "model-benchmarks.md"
 CHALLENGE_EVAL_JSON = DELIVERABLES_DIR / "challenge-evaluation.json"
 BH_LAB_JSON = ROOT / "lab" / "ad-lab-dataset" / "bloodhound_lab.json"
+PREVIEW_TTL_SECONDS = 300
+_PREVIEW_TICKETS: Dict[str, tuple[str, float]] = {}
+_PREVIEW_LOCK = threading.Lock()
+
+
+def _preview_commitment(payload: Dict[str, Any], raw_text: str, files: Optional[Dict[str, str]]) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode())
+    hasher.update(raw_text.encode("utf-8"))
+    for path, content in sorted((files or {}).items()):
+        hasher.update(path.encode("utf-8"))
+        hasher.update(content.encode("utf-8"))
+    return hasher.hexdigest()
+
+
+def _issue_preview_ticket(preview: Dict[str, Any], raw_text: str, files: Optional[Dict[str, str]]) -> str:
+    token = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with _PREVIEW_LOCK:
+        for ticket, (_, issued) in list(_PREVIEW_TICKETS.items()):
+            if now - issued > PREVIEW_TTL_SECONDS:
+                del _PREVIEW_TICKETS[ticket]
+        _PREVIEW_TICKETS[token] = (_preview_commitment(preview, raw_text, files), now)
+    return token
+
+
+def _claim_preview_ticket(token: str, preview: Dict[str, Any], raw_text: str, files: Optional[Dict[str, str]]) -> bool:
+    if not isinstance(token, str) or not token:
+        return False
+    with _PREVIEW_LOCK:
+        record = _PREVIEW_TICKETS.pop(token, None)
+    return bool(record and time.monotonic() - record[1] <= PREVIEW_TTL_SECONDS
+                and hmac.compare_digest(record[0], _preview_commitment(preview, raw_text, files)))
 
 app = FastAPI(
     title="AI-Assisted VAPT Automation Studio",
@@ -90,6 +140,7 @@ EXTRA_SAMPLES: List[Dict[str, str]] = [
     {"id": "lab-acl", "suite": "Lab AD", "name": "AD ACL Dump", "path": "lab/ad-lab-dataset/acl_dump.txt", "artifact_type": "raw", "recommended_template": "AD2"},
     {"id": "lab-diva-java", "suite": "Mobile DIVA", "name": "DIVA HardcodeActivity.java", "path": "evidence/week3/diva-src/sources/jakhar/aseem/diva/HardcodeActivity.java", "artifact_type": "mobile", "recommended_template": "M1"},
     {"id": "lab-diva-manifest", "suite": "Mobile DIVA", "name": "DIVA AndroidManifest.xml", "path": "evidence/week3/diva-src/resources/AndroidManifest.xml", "artifact_type": "mobile", "recommended_template": "M3"},
+    {"id": "lab-diva-source", "suite": "Mobile DIVA", "name": "DIVA extracted source directory", "path": "evidence/week3/diva-src", "artifact_type": "mobile", "recommended_template": "M1"},
 ]
 
 
@@ -103,7 +154,7 @@ def _available_samples() -> List[Dict[str, Any]]:
     for item in CHALLENGE_CATALOG + EXTRA_SAMPLES:
         path = (ROOT / item["path"]).resolve()
         row = dict(item)
-        row["exists"] = path.is_relative_to(ROOT.resolve()) and path.is_file()
+        row["exists"] = path.is_relative_to(ROOT.resolve()) and (path.is_file() or (item["id"] == "lab-diva-source" and path.is_dir()))
         rows.append(row)
     return rows
 
@@ -254,11 +305,12 @@ def _build_template_vars(tpl_text: str, ingested: str, extra_vars: Optional[Dict
 @app.middleware("http")
 async def protect_local_mutations(request: Request, call_next):
     if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        local_port = APP_PORT
         origin = request.headers.get("origin")
-        if origin and origin not in {"http://127.0.0.1:8000", "http://localhost:8000"}:
+        if origin and origin not in {f"http://127.0.0.1:{local_port}", f"http://localhost:{local_port}"}:
             return JSONResponse({"detail": "Cross-origin request blocked"}, status_code=403)
         host = request.headers.get("host", "").lower()
-        if host not in {"127.0.0.1:8000", "localhost:8000"}:
+        if host not in {f"127.0.0.1:{local_port}", f"localhost:{local_port}"}:
             return JSONResponse({"detail": "Invalid Host header"}, status_code=403)
         token = os.environ.get("VAPT_STUDIO_SESSION_TOKEN")
         if token:
@@ -273,7 +325,8 @@ def serve_index() -> HTMLResponse:
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     token = os.environ.get("VAPT_STUDIO_SESSION_TOKEN", "")
     html = html.replace("<!--VAPT_SESSION_TOKEN-->", f'<meta name="vapt-session" content="{token}">')
-    return HTMLResponse(html)
+    # The page embeds this launch's session token, so a cached copy would show an old UI and fail every API call.
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/health")
@@ -282,19 +335,25 @@ def api_health() -> Dict[str, Any]:
     ollama_ok = False
     models: List[str] = []
     err = None
-    try:
-        r = requests.get(f"{url}/api/tags", timeout=3)
-        r.raise_for_status()
-        models = [m.get("name", "") for m in r.json().get("models", [])]
-        ollama_ok = True
-    except Exception as exc:
-        err = str(exc)
+    if APP_MODE == "local":
+        try:
+            r = requests.get(f"{url}/api/tags", timeout=3, allow_redirects=False)
+            if 300 <= r.status_code < 400:
+                raise ValueError("Local Ollama redirect blocked")
+            r.raise_for_status()
+            models = [m.get("name", "") for m in r.json().get("models", [])]
+            ollama_ok = True
+        except Exception as exc:
+            err = type(exc).__name__
 
     vstats = _parse_validation_log()
     prompt_files = [p for p in PROMPTS_DIR.rglob("*.md") if p.name != ".gitkeep"]
     return {
         "status": "ok",
-        "privacy_mode": "127.0.0.1-only",
+        "privacy_mode": "127.0.0.1-only" if APP_MODE == "local" else "local-ui-external-inference-with-consent",
+        "mode": APP_MODE,
+        "provider_ready": bool(os.environ.get("OPENROUTER_API_KEY")) if APP_MODE == "openrouter-demo" else ollama_ok,
+        "provider_model": OPENROUTER_DEMO_MODEL if APP_MODE == "openrouter-demo" else "qwen2.5:3b",
         "ollama_url": url,
         "ollama_connected": ollama_ok,
         "ollama_error": err,
@@ -411,6 +470,59 @@ def api_challenges() -> Dict[str, Any]:
     return {"summary": summary, "challenges": items}
 
 
+def _read_local_source_directory(directory: Path) -> Dict[str, str]:
+    """Read only the bundled, reviewed extracted DIVA source tree."""
+    if directory.resolve() != (ROOT / "evidence" / "week3" / "diva-src").resolve():
+        raise ValueError("Directory is not a bundled analysis sample")
+    files: Dict[str, str] = {}
+    total = 0
+    root = directory.resolve()
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            continue
+        if path.name.lower() != "androidmanifest.xml" and path.suffix.lower() not in {".java", ".kt"}:
+            continue
+        if len(files) >= 1000:
+            raise ValueError("Bundled source directory has too many files")
+        total += path.stat().st_size
+        if total > 8 * MAX_ANALYZE_BYTES:
+            raise ValueError("Bundled source directory exceeds 16 MiB")
+        files[path.relative_to(directory).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
+    if not files:
+        raise ValueError("Bundled source directory has no reviewable files")
+    return files
+
+
+def _read_source_zip(raw_bytes: bytes) -> Dict[str, str]:
+    """Read bounded extracted Android source bundles without extracting to disk."""
+    files: Dict[str, str] = {}
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as archive:
+        members = archive.infolist()
+        if len(members) > 500:
+            raise ValueError("Source ZIP contains too many entries (max 500)")
+        total = 0
+        for member in members:
+            path = Path(member.filename.replace("\\", "/"))
+            if member.is_dir():
+                continue
+            if path.is_absolute() or ".." in path.parts or len(path.parts) > 12:
+                raise ValueError("Unsafe source ZIP path")
+            if path.suffix.lower() not in {".java", ".kt", ".xml"}:
+                continue
+            total += member.file_size
+            if total > MAX_ANALYZE_BYTES or member.file_size > MAX_ANALYZE_BYTES:
+                raise ValueError("Source ZIP exceeds expanded-size limit")
+            if not (member.filename.lower().endswith("androidmanifest.xml") or path.suffix.lower() in {".java", ".kt"}):
+                continue
+            content = archive.read(member)
+            if b"\x00" in content:
+                raise ValueError("Binary content in source ZIP")
+            files[path.as_posix()] = content.decode("utf-8", errors="replace")
+    if not files:
+        raise ValueError("Source ZIP contains no AndroidManifest.xml, Java, or Kotlin files")
+    return files
+
+
 async def _extract_analyze_payload(request: Request) -> Dict[str, Any]:
     ct = (request.headers.get("content-type") or "").lower()
     if "application/json" in ct:
@@ -421,22 +533,44 @@ async def _extract_analyze_payload(request: Request) -> Dict[str, Any]:
         return {
             "sample_id": body.get("sample_id"),
             "raw_text": raw_text,
+            "files": None,
             "filename": body.get("filename") or "input.txt",
             "artifact_type": body.get("artifact_type") or "auto",
             "template_id": body.get("template_id") or "W1",
             "model": body.get("model") or "qwen2.5:3b",
             "extra_vars": body.get("extra_vars") or {},
+            "cloud_consent": body.get("cloud_consent") is True,
+            "preview_ticket": body.get("preview_ticket") or "",
+            "stream": body.get("stream") is True,
         }
     form = await request.form()
     raw_text = str(form.get("raw_text") or "")
     filename = str(form.get("filename") or "input.txt")
+    files = None
     up = form.get("file")
     if up is not None and hasattr(up, "read") and getattr(up, "filename", None):
-        raw_bytes = await up.read(MAX_ANALYZE_BYTES + 1)
-        if len(raw_bytes) > MAX_ANALYZE_BYTES:
-            raise HTTPException(status_code=413, detail="Uploaded artifact exceeds the 2 MiB limit.")
-        raw_text = raw_bytes.decode("utf-8", errors="replace")
-        filename = up.filename
+        filename = Path(up.filename).name
+        is_apk = filename.lower().endswith(".apk")
+        limit = MAX_APK_BYTES if is_apk else MAX_ANALYZE_BYTES
+        raw_bytes = await up.read(limit + 1)
+        if len(raw_bytes) > limit:
+            raise HTTPException(status_code=413, detail=f"Uploaded artifact exceeds the {limit // (1024 * 1024)} MiB limit.")
+        if is_apk:
+            try:
+                files, apk_facts = apk_to_files(raw_bytes, filename)
+            except (ValueError, zipfile.BadZipFile, struct.error, IndexError) as exc:
+                raise HTTPException(status_code=400, detail=f"Could not read APK: {exc}") from exc
+            raw_text = "\n".join(files.values())
+        elif filename.lower().endswith(".zip"):
+            try:
+                files = _read_source_zip(raw_bytes)
+            except (ValueError, zipfile.BadZipFile) as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raw_text = "\n".join(files.values())
+        else:
+            if b"\x00" in raw_bytes:
+                raise HTTPException(status_code=400, detail="Binary file is not a supported text artifact")
+            raw_text = raw_bytes.decode("utf-8", errors="replace")
     extra_vars = {}
     if form.get("extra_vars"):
         try:
@@ -446,11 +580,15 @@ async def _extract_analyze_payload(request: Request) -> Dict[str, Any]:
     return {
         "sample_id": form.get("sample_id"),
         "raw_text": raw_text,
+        "files": files,
         "filename": filename,
         "artifact_type": str(form.get("artifact_type") or "auto"),
         "template_id": str(form.get("template_id") or "W1"),
         "model": str(form.get("model") or "qwen2.5:3b"),
         "extra_vars": extra_vars,
+        "cloud_consent": str(form.get("cloud_consent") or "").lower() == "true",
+        "preview_ticket": str(form.get("preview_ticket") or ""),
+        "stream": str(form.get("stream") or "").lower() == "true",
     }
 
 
@@ -468,10 +606,19 @@ def _resolve_input(payload: Dict[str, Any]) -> tuple[str, str, str]:
             raise HTTPException(status_code=400, detail="Sample path escapes repository root")
         if not sp.exists():
             raise HTTPException(status_code=404, detail=f"Optional sample unavailable in this checkout: {smap[sample_id]['name']}")
-        raw_text = sp.read_text(encoding="utf-8", errors="replace")
-        filename = sp.name
-        if atype == "auto":
-            atype = smap[sample_id]["artifact_type"]
+        if sp.is_dir():
+            if sample_id != "lab-diva-source":
+                raise HTTPException(status_code=400, detail="Directory sample not supported")
+            files = _read_local_source_directory(sp)
+            payload["files"] = files
+            raw_text = "Android extracted source directory (structured file set)"
+            filename = sp.name
+            atype = "mobile"
+        else:
+            raw_text = sp.read_text(encoding="utf-8", errors="replace")
+            filename = sp.name
+            if atype == "auto":
+                atype = smap[sample_id]["artifact_type"]
     if not raw_text.strip():
         raise HTTPException(status_code=400, detail="Provide a file, sample_id, or raw_text.")
     if len(raw_text.encode("utf-8")) > MAX_ANALYZE_BYTES:
@@ -479,73 +626,82 @@ def _resolve_input(payload: Dict[str, Any]) -> tuple[str, str, str]:
     return raw_text, filename, atype
 
 
+def _run_offline_analysis(payload: Dict[str, Any], model: str, provider: str = "ollama") -> Dict[str, Any]:
+    raw_text, filename, atype = _resolve_input(payload)
+    files = payload.get("files")
+    if files:
+        atype = "mobile"
+    elif payload.get("sample_id") and atype == "auto":
+        atype = detect_type(raw_text, filename)
+    if provider == "openrouter" and payload.get("cloud_consent"):
+        try:
+            preview = external_preview(extract_artifact(raw_text, filename, atype, files=files))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not _claim_preview_ticket(payload.get("preview_ticket", ""), preview, raw_text, files):
+            raise HTTPException(status_code=409, detail="Preview expired, changed, or already used; review a fresh preview")
+    if provider == "openrouter" and payload.get("cloud_consent") and not os.environ.get("OPENROUTER_API_KEY", "").strip():
+        payload["cloud_consent"] = False
+        missing_key = True
+    else:
+        missing_key = False
+    try:
+        result = analyze_artifact(raw_text, filename, atype, model=model, files=files,
+                                  provider=provider, cloud_consent=APP_MODE == "openrouter-demo" and payload.get("cloud_consent") is True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if missing_key:
+        result["warnings"] = ["OpenRouter API key missing; deterministic results retained.", *[w for w in result["warnings"] if "External inference not authorized" not in w]]
+        result["provider_status"] = "unavailable"
+    result.update({"filename": filename, "template_id": payload["template_id"],
+                   "template_title": "Offline evidence-grounded review", "ingested_context": "Structured facts only"})
+    return result
+
+
 @app.post("/api/analyze")
 async def api_analyze(request: Request) -> Dict[str, Any]:
     payload = await _extract_analyze_payload(request)
+    if APP_MODE == "local" and payload.get("cloud_consent"):
+        raise HTTPException(status_code=403, detail="External inference is unavailable in local mode")
+    provider = "openrouter" if APP_MODE == "openrouter-demo" else "ollama"
+    return _run_offline_analysis(payload, OPENROUTER_DEMO_MODEL if provider == "openrouter" else payload["model"], provider)
+
+
+@app.post("/api/analysis-preview")
+async def api_analysis_preview(request: Request) -> Dict[str, Any]:
+    if APP_MODE != "openrouter-demo":
+        raise HTTPException(status_code=403, detail="External preview unavailable in local mode")
+    payload = await _extract_analyze_payload(request)
     raw_text, filename, atype = _resolve_input(payload)
-    ingested = _ingest_artifact(raw_text, filename, atype)
-    tpl_path = find_template(payload["template_id"])
-    sections = parse_prompt_template(tpl_path)
-    variables = _build_template_vars(sections.get("template", ""), ingested, payload.get("extra_vars"))
-    sys_p, usr_p = render_prompt(sections, variables)
-
+    files = payload.get("files")
     try:
-        res = call_ollama(
-            model=payload["model"],
-            prompt=usr_p,
-            system_prompt=sys_p,
-            temperature=0.15,
-            num_ctx=6144,
-            num_predict=2048,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Local Ollama inference failed: {exc}") from exc
-
-    return {
-        "template_id": payload["template_id"],
-        "template_title": sections.get("_title", tpl_path.stem),
-        "filename": filename,
-        "artifact_type": atype,
-        "ingested_context": ingested,
-        "model": res["model"],
-        "output": res["response"],
-        "telemetry": {k: v for k, v in res.items() if k != "response"},
-    }
+        extracted = extract_artifact(raw_text, filename, "mobile" if files else atype, files=files)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    preview = external_preview(extracted)
+    return {"mode": APP_MODE, "provider": "openrouter", "model": OPENROUTER_DEMO_MODEL,
+            "payload": preview, "preview_ticket": _issue_preview_ticket(preview, raw_text, files),
+            "disclosure": "If you confirm, only this minimized payload is sent to OpenRouter over HTTPS. No raw artifact, snippets, API key, or source line content is sent. Network inference is external."}
 
 
 @app.post("/api/cross-check")
 async def api_cross_check(request: Request) -> Dict[str, Any]:
     payload = await _extract_analyze_payload(request)
-    raw_text, filename, atype = _resolve_input(payload)
-    ingested = _ingest_artifact(raw_text, filename, atype)
-    tpl_path = find_template(payload["template_id"])
-    sections = parse_prompt_template(tpl_path)
-    variables = _build_template_vars(sections.get("template", ""), ingested, payload.get("extra_vars"))
-    sys_p, usr_p = render_prompt(sections, variables)
-
-    results = {}
-    for model in ("qwen2.5:3b", "llama3.2:3b"):
-        try:
-            res = call_ollama(
-                model=model,
-                prompt=usr_p,
-                system_prompt=sys_p,
-                temperature=0.15,
-                num_ctx=6144,
-                num_predict=2048,
-            )
-            results[model] = res
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Local Ollama cross-check failed on {model}: {exc}") from exc
-
-    return {
-        "template_id": payload["template_id"],
-        "template_title": sections.get("_title", tpl_path.stem),
-        "filename": filename,
-        "ingested_context": ingested,
-        "qwen": results["qwen2.5:3b"],
-        "llama": results["llama3.2:3b"],
-    }
+    if APP_MODE == "openrouter-demo":
+        baseline = _run_offline_analysis(payload, "deterministic", "none")
+        cloud = _run_offline_analysis(payload, OPENROUTER_DEMO_MODEL, "openrouter")
+        result = dict(cloud)
+        result["model_comparison"] = {"deterministic": baseline, "openrouter": cloud}
+        return result
+    if payload.get("cloud_consent"):
+        raise HTTPException(status_code=403, detail="External inference is unavailable in local mode")
+    qwen = _run_offline_analysis(payload, "qwen2.5:3b")
+    llama = _run_offline_analysis(payload, "llama3.2:3b")
+    result = dict(qwen)
+    result["qwen"] = {"response": qwen["markdown"], **qwen["telemetry"]}
+    result["llama"] = {"response": llama["markdown"], **llama["telemetry"]}
+    result["model_comparison"] = {"qwen2.5:3b": qwen, "llama3.2:3b": llama}
+    return result
 
 
 class ValidationEntryReq(BaseModel):
@@ -601,8 +757,10 @@ def api_post_validation_log(entry: ValidationEntryReq) -> Dict[str, Any]:
 def api_ad_graph() -> Dict[str, Any]:
     if not BH_LAB_JSON.exists():
         raise HTTPException(status_code=404, detail="BloodHound lab JSON not found")
-    data = load_bloodhound(BH_LAB_JSON)
-    gt = compute_ground_truth(data)
+    from bloodhound_to_context import analyze_bloodhound
+    assessment = analyze_bloodhound(BH_LAB_JSON.read_text(encoding="utf-8"), BH_LAB_JSON.name)
+    data = assessment["facts"]
+    gt = compute_ground_truth({"domain": data.get("domain"), "nodes": data.get("nodes", []), "edges": data.get("edges", [])})
 
     path_edge_ids = set()
     path_node_ids = set()
@@ -611,13 +769,17 @@ def api_ad_graph() -> Dict[str, Any]:
             path_node_ids.add(principal)
             for e in edges:
                 path_edge_ids.add(e["id"])
+                path_edge_ids.update(p["id"] for p in e.get("prerequisites", []))
                 path_node_ids.add(e["source"])
                 path_node_ids.add(e["target"])
 
     return {
         "domain": data.get("domain", "LAB.LOCAL"),
+        "source": "Bundled LAB.LOCAL fixture (offline, not live AD confirmation)",
         "nodes": data.get("nodes", []),
         "edges": data.get("edges", []),
+        "findings": assessment["findings"],
+        "warnings": assessment["warnings"],
         "ground_truth": gt,
         "highlighted_nodes": sorted(path_node_ids),
         "highlighted_edges": sorted(path_edge_ids),
@@ -744,141 +906,288 @@ def api_report_export(req: ExportReq) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# PortSwigger Web Security Academy lab import (URL -> local artifact)
-#
-# Scope guard: only PortSwigger's own training domains are accepted. These labs
-# are free, intentionally-vulnerable teaching environments, so importing one for
-# local passive analysis is authorised by design. The importer only FETCHES and
-# stores the lab page as a local artifact - it never attacks the target. Any
-# testing stays human-driven inside the analyst's own lab instance.
+# Persistent engagements (SQLite) — Stage 1 persisted immediately, Stage 2 over SSE
 # ---------------------------------------------------------------------------
-ALLOWED_LAB_HOSTS = (
-    "portswigger.net",
-    "www.portswigger.net",
-    "web-security-academy.net",
-)
-LAB_IMPORT_DIR = ROOT / "lab" / "imported"
+ENGAGEMENT_REPORTS_DIR = ROOT / "reports" / "engagements"
+EXPORT_NAME = re.compile(r"^AEG-\d{4}-report-\d{8}-\d{6}\.(?:pdf|docx|md)$")
+MODEL_NAME = re.compile(r"^[\w.:/-]{1,80}$")
 
 
-def _validate_lab_url(url: str) -> str:
-    parsed = urlparse(url.strip())
-    host = (parsed.hostname or "").lower().rstrip(".")
+class EngagementCreateReq(BaseModel):
+    name: str
+    client_or_lab: str = ""
+    notes: str = ""
+
+
+class EngagementExportReq(BaseModel):
+    analyst: Optional[str] = None
+    title: Optional[str] = None
+
+
+def _sse(event: str, data: Dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+def _engagement_or_404(engagement_id: int) -> Dict[str, Any]:
+    engagement = store.get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return engagement
+
+
+def _artifact_digest(raw_text: str, files: Optional[Dict[str, str]]) -> str:
+    h = hashlib.sha256(raw_text.encode("utf-8", errors="replace"))
+    for name in sorted(files or {}):
+        h.update(b"\0" + name.encode() + b"\0" + files[name].encode("utf-8", errors="replace"))
+    return h.hexdigest()
+
+
+def _stage2_events(artifact_id: int, extracted: Dict[str, Any], model: str, max_ai: int = 12):
+    """Run Stage 2 per finding and persist accepted (guard-validated) enrichments."""
+    if not MODEL_NAME.match(model or ""):
+        yield _sse("error", {"reason": "Invalid model name"})
+        return
+    for event in enrich_stream(extracted, model=model, max_findings=max(1, min(int(max_ai), 40))):
+        if event["event"] == "result":
+            if event["accepted_fields"]:
+                event = {**event, "finding": store.save_enrichment(artifact_id, event["finding_id"], event["finding"])}
+            else:
+                event = {k: v for k, v in event.items() if k != "finding"}
+        yield _sse(event["event"], event)
+
+
+@app.get("/api/engagements")
+def api_list_engagements() -> Dict[str, Any]:
+    return {"engagements": store.list_engagements(), "db_path": str(store.db_path().relative_to(ROOT))
+            if store.db_path().is_relative_to(ROOT) else store.db_path().name,
+            "demo": os.environ.get("VAPT_STUDIO_DEMO") == "1"}
+
+
+@app.post("/api/engagements", status_code=201)
+def api_create_engagement(req: EngagementCreateReq) -> Dict[str, Any]:
     try:
-        port = parsed.port
+        return store.create_engagement(req.name, req.client_or_lab, req.notes)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid port in lab URL") from exc
-    if parsed.scheme.lower() != "https" or parsed.username is not None or parsed.password is not None or port not in (None, 443):
-        raise HTTPException(status_code=400, detail="Only HTTPS URLs on port 443 without userinfo are accepted")
-    allowed = any(host == h or host.endswith("." + h) for h in ALLOWED_LAB_HOSTS)
-    if not allowed:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported host. Only PortSwigger Web Security Academy domains are accepted.",
-        )
-    return url.strip()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def _extract_lab_metadata(html: str, url: str) -> Dict[str, str]:
-    """Pull the lab title, description and target host out of a lab page."""
-    title = ""
-    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
-    if m:
-        title = re.sub(r"\s+", " ", m.group(1)).strip()
-
-    # PortSwigger puts the real lab brief in <meta name="description">.
-    # Attribute order varies (content before name), so parse every meta tag.
-    desc = ""
-    for tag in re.findall(r"<meta\b[^>]*>", html, re.I):
-        attrs = dict(re.findall(r'([a-zA-Z:-]+)\s*=\s*"([^"]*)"', tag))
-        if (attrs.get("name") or "").lower() == "description":
-            cand = re.sub(r"\s+", " ", attrs.get("content", "")).strip()
-            if len(cand) > len(desc):
-                desc = cand
-    if not desc:
-        # Fallbacks for pages without a meta description.
-        for pat in (
-            r'<div[^>]+class="[^"]*(?:container|lab-content|description)[^"]*"[^>]*>(.*?)</div>\s*</div>',
-            r'<section[^>]*>(.*?)</section>',
-        ):
-            m = re.search(pat, html, re.I | re.S)
-            if m:
-                txt = re.sub(r"<[^>]+>", " ", m.group(1))
-                txt = re.sub(r"\s+", " ", txt).strip()
-                if len(txt) > len(desc):
-                    desc = txt
-    desc = desc[:1200]
-
-    # Strip the " | Web Security Academy" suffix PortSwigger appends to titles.
-    title = re.sub(r"\s*\|\s*Web Security Academy\s*$", "", title, flags=re.I).strip()
-
-    host = urlparse(url).hostname or ""
-    # The runnable instance lives on a per-user subdomain.
-    target = host
-    m = re.search(r"https?://([a-z0-9-]+\.web-security-academy\.net)", html, re.I)
-    if m:
-        target = m.group(1)
-
-    return {"title": title or "PortSwigger Lab", "description": desc, "target_host": target, "source_url": url}
+@app.get("/api/engagements/{engagement_id}")
+def api_get_engagement(engagement_id: int) -> Dict[str, Any]:
+    engagement = store.get_engagement(engagement_id, with_children=True)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return engagement
 
 
+@app.delete("/api/engagements/{engagement_id}")
+def api_delete_engagement(engagement_id: int) -> Dict[str, Any]:
+    if not store.delete_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return {"status": "deleted", "id": engagement_id}
+
+
+@app.post("/api/engagements/{engagement_id}/analyze")
+async def api_engagement_analyze(engagement_id: int, request: Request, stream: bool = False, max_ai: int = 12):
+    """Stage 1 runs synchronously and is persisted before any model call.
+
+    With ``?stream=true`` (or ``"stream": true`` in the body) the response is an
+    SSE stream: ``stage1`` first, then per-finding Stage 2 events from the local model.
+    """
+    _engagement_or_404(engagement_id)
+    payload = await _extract_analyze_payload(request)
+    raw_text, filename, atype = _resolve_input(payload)
+    files = payload.get("files")
+    if files:
+        atype = "mobile"
+    elif payload.get("sample_id") and atype == "auto":
+        atype = detect_type(raw_text, filename)
+    try:
+        extracted = extract_artifact(raw_text, filename, atype, files=files)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        artifact, created = store.add_artifact(engagement_id, filename, extracted["artifact_type"], raw_text,
+                                               _artifact_digest(raw_text, files), files)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    findings = store.save_stage1(artifact["id"], extracted)
+    body = {"engagement_id": engagement_id, "artifact": store.get_artifact(artifact["id"]),
+            "duplicate": not created, "artifact_type": extracted["artifact_type"],
+            "stage1_ms": extracted.get("stage1_ms"), "findings": findings, "warnings": extracted["warnings"]}
+    if not (stream or payload.get("stream")):
+        return body
+    model = payload.get("model") or "qwen2.5:3b"
+
+    def events():
+        yield _sse("stage1", body)
+        yield from _stage2_events(artifact["id"], extracted, model, max_ai)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/artifacts/{artifact_id}/enrich")
+def api_artifact_enrich(artifact_id: int, model: str = "qwen2.5:3b", max_ai: int = 12):
+    """Re-run Stage 2 for a stored artifact (deterministic re-extraction keeps finding keys stable)."""
+    artifact = store.get_artifact(artifact_id, include_raw=True)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    try:
+        extracted = extract_artifact(artifact["raw_content"], artifact["filename"], artifact["artifact_type"],
+                                     files=artifact.get("files"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return StreamingResponse(_stage2_events(artifact_id, extracted, model, max_ai), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.patch("/api/findings/{finding_id}")
+async def api_patch_finding(finding_id: int, request: Request) -> Dict[str, Any]:
+    try:
+        changes = await request.json()
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="JSON body required") from exc
+    if not isinstance(changes, dict):
+        raise HTTPException(status_code=400, detail="JSON object required")
+    changes.pop("cvss_score", None)  # derived from the vector, never set directly
+    if "cvss_vector" in changes:
+        vector_text = (changes["cvss_vector"] or "").strip()
+        if vector_text:
+            try:
+                score, rating = cvss31(vector_text)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            changes.update({"cvss_vector": vector_text, "cvss_score": score})
+            changes.setdefault("severity", rating)
+        else:
+            changes.update({"cvss_vector": None, "cvss_score": None})
+    try:
+        finding = store.update_finding(finding_id, changes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return finding
+
+
+class SourceWindow(BaseModel):
+    file: str = ""
+    line: int = 1
+    line_end: Optional[int] = None
+    context: int = 8
+
+
+@app.post("/api/artifacts/{artifact_id}/source")
+def api_artifact_source(artifact_id: int, body: SourceWindow) -> Dict[str, Any]:
+    """Return a numbered window of the stored artifact around a cited evidence span (read-only)."""
+    artifact = store.get_artifact(artifact_id, include_raw=True)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    files = artifact.get("files") or {}
+    name = body.file or artifact["filename"]
+    if files:
+        text = files.get(name)
+        if text is None:
+            norm = name.replace("\\", "/")
+            text = next((t for p, t in files.items() if p.replace("\\", "/") == norm or p.replace("\\", "/").endswith("/" + norm)), None)
+        if text is None:
+            raise HTTPException(status_code=404, detail="Cited file is not part of this artifact")
+    else:
+        text = artifact.get("raw_content") or ""
+    lines = text.splitlines()
+    total = len(lines)
+    line = max(1, min(int(body.line or 1), max(total, 1)))
+    end = max(line, min(int(body.line_end or line), total or line))
+    ctx = max(0, min(int(body.context), 30))
+    start, stop = max(1, line - ctx), min(total, end + ctx)
+    return {"artifact_id": artifact_id, "file": name, "total_lines": total, "line": line, "line_end": end,
+            "start": start, "lines": [{"n": n, "text": lines[n - 1][:400]} for n in range(start, stop + 1)]}
+
+
+@app.get("/api/engagements/{engagement_id}/ad-graph")
+def api_engagement_ad_graph(engagement_id: int, artifact_id: Optional[int] = None) -> Dict[str, Any]:
+    """Graph data scoped to this engagement's BloodHound artifacts (never the global fixture)."""
+    _engagement_or_404(engagement_id)
+    graphs = []
+    for art in store.list_artifacts(engagement_id, artifact_type="bloodhound"):
+        if artifact_id is not None and art["id"] != artifact_id:
+            continue
+        facts = art.get("extracted_facts") or {}
+        tier0 = set(facts.get("tier0_nodes", []))
+        graphs.append({
+            "artifact_id": art["id"], "filename": art["filename"], "domain": facts.get("domain"),
+            "nodes": [{"id": n["id"], "type": n.get("type"), "tier0": n["id"] in tier0,
+                       "kerberoastable": n.get("kerberoastable", False), "asrep_roastable": n.get("asrep_roastable", False),
+                       "unconstrained_delegation": n.get("unconstrained_delegation", False), "enabled": n.get("enabled", True)}
+                      for n in facts.get("nodes", [])],
+            "edges": [{"id": e["id"], "source": e["source"], "target": e["target"], "right": e["right"],
+                       "is_acl": e.get("is_acl", False)} for e in facts.get("edges", [])],
+            "paths": facts.get("attack_paths", []), "summary": facts.get("summary", {})})
+    if artifact_id is not None and not graphs:
+        raise HTTPException(status_code=404, detail="BloodHound artifact not found in this engagement")
+    return {"engagement_id": engagement_id, "graphs": graphs}
+
+
+@app.post("/api/engagements/{engagement_id}/export")
+def api_engagement_export(engagement_id: int, req: Optional[EngagementExportReq] = None) -> Dict[str, Any]:
+    """Build a fresh PDF + DOCX from Verified findings only (written under reports/, never deliverables/)."""
+    req = req or EngagementExportReq()
+    engagement = _engagement_or_404(engagement_id)
+    verified = store.list_findings(engagement_id, review_status="Verified")
+    if not verified:
+        raise HTTPException(status_code=400, detail="No Verified findings to export; review findings first.")
+    artifacts = store.list_artifacts(engagement_id)
+    analyst = (req.analyst or "").strip()[:120] or None
+    markdown_text = build_engagement_markdown(engagement, artifacts, verified, store.review_stats(engagement_id), analyst)
+    out_dir = ENGAGEMENT_REPORTS_DIR / str(engagement_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    base = f"AEG-{engagement_id:04d}-report-{time.strftime('%Y%m%d-%H%M%S')}"
+    md_path, pdf_path, docx_path = (out_dir / f"{base}.{ext}" for ext in ("md", "pdf", "docx"))
+    md_path.write_text(markdown_text, encoding="utf-8")
+    scope = (f"{engagement.get('client_or_lab') or 'Lab'} - passive offline analysis of "
+             f"{len(artifacts)} artifact(s)")[:200]
+    cmd = [sys.executable, str(SCRIPTS_DIR / "reporting" / "build_vapt_report.py"), str(md_path),
+           "--pdf", str(pdf_path), "--docx", str(docx_path),
+           "--title", (req.title or f"VAPT Assessment Report - {engagement['name']}")[:160],
+           "--subtitle", f"{len(verified)} analyst-verified finding(s) - evidence-cited, offline analysis",
+           "--doc-type", "Engagement Report (Verified Findings)",
+           "--date", time.strftime("%Y-%m-%d"), "--scope", scope]
+    if analyst:
+        cmd += ["--analyst", analyst]
+    try:
+        subprocess.run(cmd, check=True, timeout=240, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or "")[-600:]
+        raise HTTPException(status_code=500, detail=f"Report build failed: {detail}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(status_code=504, detail="Report build timed out") from exc
+    files = []
+    for label, path in (("Report (PDF)", pdf_path), ("Report (DOCX)", docx_path), ("Report source (Markdown)", md_path)):
+        if path.exists():
+            files.append({"label": label, "name": path.name, "bytes": path.stat().st_size,
+                          "url": f"/api/engagements/{engagement_id}/exports/{path.name}"})
+    return {"status": "ok", "engagement_id": engagement_id, "verified_findings": len(verified), "files": files}
+
+
+@app.get("/api/engagements/{engagement_id}/exports/{name}")
+def api_engagement_export_download(engagement_id: int, name: str):
+    if not EXPORT_NAME.match(name):
+        raise HTTPException(status_code=400, detail="Invalid export name")
+    path = (ENGAGEMENT_REPORTS_DIR / str(engagement_id) / name).resolve()
+    if not path.is_relative_to(ENGAGEMENT_REPORTS_DIR.resolve()) or not path.is_file():
+        raise HTTPException(status_code=404, detail="Export not found")
+    return FileResponse(path, filename=name)
+
+
+# Historical URL-based lab routes remain as explicit offline-mode rejections.
 class LabImportReq(BaseModel):
     url: str
 
 
 @app.post("/api/lab/import")
 def api_lab_import(req: LabImportReq) -> Dict[str, Any]:
-    """Fetch a PortSwigger lab page and store it as a local analysis artifact."""
-    url = _validate_lab_url(req.url)
-    try:
-        # Imports are an external fetch. Disable redirects so an allowlisted URL cannot redirect to a private host.
-        resp = requests.get(
-            url,
-            timeout=20,
-            allow_redirects=False,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; VAPT-Studio/1.0; local-lab-analysis)"},
-        )
-        if 300 <= resp.status_code < 400:
-            raise HTTPException(status_code=400, detail="Redirects are blocked by the lab import scope policy")
-        resp.raise_for_status()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not fetch lab page: {exc}") from exc
-
-    html = resp.text
-    meta = _extract_lab_metadata(html, url)
-
-    LAB_IMPORT_DIR.mkdir(parents=True, exist_ok=True)
-    slug = re.sub(r"[^a-z0-9]+", "-", meta["title"].lower()).strip("-")[:60] or "lab"
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = LAB_IMPORT_DIR / f"{slug}-{stamp}.html"
-    out.write_text(html, encoding="utf-8")
-
-    # Build a compact, model-friendly brief instead of dumping raw HTML.
-    brief_lines = [
-        f"SOURCE: PortSwigger Web Security Academy",
-        f"LAB TITLE: {meta['title']}",
-        f"LAB URL: {url}",
-        f"TARGET HOST: {meta['target_host']}",
-        f"DESCRIPTION: {meta['description']}",
-        "",
-        "NOTE: This is an intentionally-vulnerable PortSwigger training lab.",
-        "Analysis below is passive and human-driven; no requests are sent to the target.",
-    ]
-    brief = "\n".join(brief_lines)
-    brief_path = LAB_IMPORT_DIR / f"{slug}-{stamp}.txt"
-    brief_path.write_text(brief, encoding="utf-8")
-
-    return {
-        "status": "ok",
-        "stored_artifact": out.relative_to(ROOT).as_posix(),
-        "stored_brief": brief_path.relative_to(ROOT).as_posix(),
-        "bytes": len(html),
-        "metadata": meta,
-        "brief": brief,
-        "artifact_type": "raw",
-        "recommended_template": "PS1",
-    }
+    """Reject network-dependent legacy imports before any I/O."""
+    raise HTTPException(status_code=403, detail="Offline mode: analyze a saved local HTTP capture instead.")
 
 
 class LabInspectReq(BaseModel):
@@ -887,47 +1196,8 @@ class LabInspectReq(BaseModel):
 
 @app.post("/api/lab/inspect")
 def api_lab_inspect(req: LabInspectReq) -> Dict[str, Any]:
-    """Passively inspect a real PortSwigger lab instance (GET only).
-
-    Returns the observed attack surface as grounded context for analysis.
-    The academy description page has no vulnerable app behind it, so users
-    should paste the per-user lab instance URL they get from 'Access the lab'.
-    """
-    url = _validate_lab_url(req.url)
-    host = (urlparse(url).hostname or "").lower()
-    if not host.endswith(".web-security-academy.net"):
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "This URL is an academy description page. Open your lab with 'Access the lab' "
-                "and paste the generated instance URL (https://<id>.web-security-academy.net/). "
-                "Only then is there a real application to inspect."
-            ),
-        )
-    sys.path.insert(0, str(SCRIPTS_DIR))
-    from lab_inspect import inspect_lab  # noqa: E402
-
-    try:
-        result = inspect_lab(url)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Passive inspection failed: {exc}") from exc
-
-    LAB_IMPORT_DIR.mkdir(parents=True, exist_ok=True)
-    out = LAB_IMPORT_DIR / f"lab-instance-{datetime.now().strftime('%Y%m%d-%H%M%S')}.txt"
-    out.write_text(result["context"], encoding="utf-8")
-
-    return {
-        "status": "ok",
-        "stored_context": out.relative_to(ROOT).as_posix(),
-        "origin": result["origin"],
-        "pages_fetched": result["pages_fetched"],
-        "query_params": result["query_params"],
-        "form_count": len(result["forms"]),
-        "context": result["context"],
-        "artifact_type": "raw",
-        "recommended_template": "PS1",
-        "note": "Passive GET inspection only — no payloads submitted, target not attacked.",
-    }
+    """Reject network-dependent legacy inspection before any I/O."""
+    raise HTTPException(status_code=403, detail="Offline mode: analyze a saved local HTTP capture instead.")
 
 
 class PortSolveReq(BaseModel):
@@ -938,41 +1208,5 @@ class PortSolveReq(BaseModel):
 
 @app.post("/api/port-solver/solve")
 def api_port_solve(req: PortSolveReq) -> Dict[str, Any]:
-    """Solve a live PortSwigger training lab via the agentic reasoning loop.
-
-    The local LLM observes the surface, proposes requests, sees real responses,
-    and iterates. Playbook strategies are only a fallback when inference fails.
-    """
-    sys.path.insert(0, str(SCRIPTS_DIR))
-    from agentic_solver import agentic_solve  # noqa: E402
-
-    try:
-        # No playbook request is executed before the agentic run. Known strategies remain
-        # available only through an explicit playbook mode, avoiding duplicate actions.
-        result = agentic_solve(
-            req.url, hints=[], description=req.description,
-            allow_state_changes=req.allow_state_changes,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Solver request failed: {exc}") from exc
-
-    return {
-        "status": result.state,
-        "solved": result.solved,
-        "source": result.source,
-        "hypothesis": result.hypothesis,
-        "confidence": result.confidence,
-        "lab_type": result.lab_type,
-        "title": result.title,
-        "payload": result.payload,
-        "method": result.method,
-        "http_status": result.status,
-        "evidence": result.evidence,
-        "explanation": result.explanation,
-        "steps": result.steps,
-        "requests": result.requests_log,
-        "scope": "Only your own *.web-security-academy.net training lab instance.",
-        "state_changes_allowed": req.allow_state_changes,
-    }
+    """Reject network-dependent legacy solving before any I/O."""
+    raise HTTPException(status_code=403, detail="Offline mode: active PortSwigger solver is disabled.")

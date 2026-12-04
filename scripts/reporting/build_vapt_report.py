@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import re
 import sys
 from pathlib import Path
@@ -80,7 +81,18 @@ def resolve_images_in_html(html: str, md_dir: Path) -> str:
     return re.sub(r'<img alt="([^"]*)" src="([^"]+)"\s*/?>', _repl, html)
 
 
-def build_pdf(md_path: Path, pdf_out: Path, title: str, subtitle: str, doc_type: str) -> None:
+DEFAULT_ANALYST = "Mohamed Reda Elhaddad (@7adadd)"
+DEFAULT_DATE = "2026-11-26"
+DEFAULT_SCOPE = "Isolated Self-Owned Lab (AD Dataset, DVWA, DIVA APK)"
+DEFAULT_DOCX_SCOPE = "Isolated Lab Only"
+
+
+def build_pdf(md_path: Path, pdf_out: Path, title: str, subtitle: str, doc_type: str,
+              analyst: str = DEFAULT_ANALYST, date: str = DEFAULT_DATE, scope: str = DEFAULT_SCOPE) -> None:
+    # Defaults keep historical deliverables unchanged; engagement exports pass their own
+    # cover fields, which may contain user-entered text, so escape them for the HTML render.
+    title, subtitle, doc_type, analyst, date, scope = (
+        html_lib.escape(x, quote=False) for x in (title, subtitle, doc_type, analyst, date, scope))
     md_text = md_path.read_text(encoding="utf-8")
     body_html = markdown.markdown(
         md_text,
@@ -106,10 +118,10 @@ def build_pdf(md_path: Path, pdf_out: Path, title: str, subtitle: str, doc_type:
     <div class="short-rule"></div>
     <table class="meta-table">
       <tr><td class="k">Document Type</td><td>{doc_type}</td></tr>
-      <tr><td class="k">Author / Analyst</td><td>Mohamed Reda Elhaddad (@7adadd)</td></tr>
-      <tr><td class="k">Date</td><td>2026-11-26</td></tr>
+      <tr><td class="k">Author / Analyst</td><td>{analyst}</td></tr>
+      <tr><td class="k">Date</td><td>{date}</td></tr>
       <tr><td class="k">AI Runtime</td><td>Local Ollama (llama3.2:3b + qwen2.5:3b) &mdash; Zero Cloud APIs</td></tr>
-      <tr><td class="k">Scope</td><td>Isolated Self-Owned Lab (AD Dataset, DVWA, DIVA APK)</td></tr>
+      <tr><td class="k">Scope</td><td>{scope}</td></tr>
     </table>
   </div>
   <div class="cover-foot">
@@ -148,7 +160,8 @@ def build_pdf(md_path: Path, pdf_out: Path, title: str, subtitle: str, doc_type:
     print(f"OK PDF -> {pdf_out}")
 
 
-def build_docx(md_path: Path, docx_out: Path, title: str, subtitle: str) -> None:
+def build_docx(md_path: Path, docx_out: Path, title: str, subtitle: str,
+               analyst: str = DEFAULT_ANALYST, date: str = DEFAULT_DATE, scope: str = DEFAULT_DOCX_SCOPE) -> None:
     doc = docx.Document()
     style = doc.styles["Normal"]
     style.font.name = "Calibri"
@@ -157,7 +170,7 @@ def build_docx(md_path: Path, docx_out: Path, title: str, subtitle: str) -> None
     h = doc.add_heading(title, level=0)
     h.runs[0].font.color.rgb = RGBColor(0x16, 0x27, 0x3D)
     p = doc.add_paragraph(subtitle)
-    p.add_run("\nAuthor: Mohamed Reda Elhaddad (@7adadd) | Date: 2026-11-26 | Scope: Isolated Lab Only")
+    p.add_run(f"\nAuthor: {analyst} | Date: {date} | Scope: {scope}")
     doc.add_page_break()
 
     lines = md_path.read_text(encoding="utf-8").splitlines()
@@ -249,12 +262,17 @@ def main() -> int:
     ap.add_argument("--title", required=True)
     ap.add_argument("--subtitle", default="")
     ap.add_argument("--doc-type", default="VAPT Technical Deliverable")
+    ap.add_argument("--analyst", default=DEFAULT_ANALYST, help="Cover author/analyst (optional)")
+    ap.add_argument("--date", default=DEFAULT_DATE, help="Cover date (optional)")
+    ap.add_argument("--scope", default=None, help="Cover scope (optional)")
     args = ap.parse_args()
 
     md_p = Path(args.input_md)
-    build_pdf(md_p, Path(args.pdf), args.title, args.subtitle, args.doc_type)
+    build_pdf(md_p, Path(args.pdf), args.title, args.subtitle, args.doc_type,
+              analyst=args.analyst, date=args.date, scope=args.scope or DEFAULT_SCOPE)
     if args.docx:
-        build_docx(md_p, Path(args.docx), args.title, args.subtitle)
+        build_docx(md_p, Path(args.docx), args.title, args.subtitle,
+                   analyst=args.analyst, date=args.date, scope=args.scope or DEFAULT_DOCX_SCOPE)
     return 0
 
 

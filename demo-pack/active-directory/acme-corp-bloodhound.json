@@ -1,0 +1,37 @@
+{
+  "domain": "ACME.CORP",
+  "collected": "2026-12-02 (demo fixture, synthetic directory)",
+  "nodes": [
+    {"id": "DOMAIN ADMINS@ACME.CORP", "type": "Group", "highvalue": true},
+    {"id": "ENTERPRISE ADMINS@ACME.CORP", "type": "Group", "highvalue": true},
+    {"id": "ACME.CORP", "type": "Domain", "highvalue": true},
+    {"id": "DC01.ACME.CORP", "type": "Computer", "highvalue": true, "unconstrained_delegation": true},
+    {"id": "SERVER-ADMINS@ACME.CORP", "type": "Group", "highvalue": false},
+    {"id": "SUPPORT-TIER1@ACME.CORP", "type": "Group", "highvalue": false},
+    {"id": "DOMAIN USERS@ACME.CORP", "type": "Group", "highvalue": false},
+    {"id": "o.hassan@ACME.CORP", "type": "User", "highvalue": false, "description": "Service desk agent"},
+    {"id": "r.adel@ACME.CORP", "type": "User", "highvalue": false, "description": "Domain administrator"},
+    {"id": "svc-sql@ACME.CORP", "type": "User", "highvalue": false, "kerberoastable": true, "spn": "MSSQLSvc/sql01.acme.corp:1433", "description": "SQL Server service account"},
+    {"id": "svc-web@ACME.CORP", "type": "User", "highvalue": false, "kerberoastable": true, "spn": "HTTP/intranet.acme.corp", "description": "Intranet app pool"},
+    {"id": "n.fathy@ACME.CORP", "type": "User", "highvalue": false, "asrep_roastable": true, "description": "Warehouse scanner login"},
+    {"id": "svc-adsync@ACME.CORP", "type": "User", "highvalue": false, "description": "Directory sync connector"},
+    {"id": "old.admin@ACME.CORP", "type": "User", "highvalue": false, "enabled": false, "kerberoastable": true, "spn": "CIFS/legacy01.acme.corp"},
+    {"id": "WS-SUPPORT07.ACME.CORP", "type": "Computer", "highvalue": false},
+    {"id": "APP02.ACME.CORP", "type": "Computer", "highvalue": false, "unconstrained_delegation": true},
+    {"id": "SQL01.ACME.CORP", "type": "Computer", "highvalue": false, "constrained_delegation": true}
+  ],
+  "edges": [
+    {"id": "A01", "source": "o.hassan@ACME.CORP", "right": "MemberOf", "target": "SUPPORT-TIER1@ACME.CORP", "is_acl": false},
+    {"id": "A02", "source": "SUPPORT-TIER1@ACME.CORP", "right": "ForceChangePassword", "target": "svc-sql@ACME.CORP", "is_acl": true},
+    {"id": "A03", "source": "svc-sql@ACME.CORP", "right": "MemberOf", "target": "SERVER-ADMINS@ACME.CORP", "is_acl": false},
+    {"id": "A04", "source": "SERVER-ADMINS@ACME.CORP", "right": "AdminTo", "target": "WS-SUPPORT07.ACME.CORP", "is_acl": false},
+    {"id": "A05", "source": "WS-SUPPORT07.ACME.CORP", "right": "HasSession", "target": "r.adel@ACME.CORP", "is_acl": false},
+    {"id": "A06", "source": "r.adel@ACME.CORP", "right": "MemberOf", "target": "DOMAIN ADMINS@ACME.CORP", "is_acl": false},
+    {"id": "A07", "source": "svc-web@ACME.CORP", "right": "GenericWrite", "target": "SERVER-ADMINS@ACME.CORP", "is_acl": true},
+    {"id": "A08", "source": "svc-adsync@ACME.CORP", "right": "GetChanges", "target": "ACME.CORP", "is_acl": true},
+    {"id": "A09", "source": "svc-adsync@ACME.CORP", "right": "GetChangesAll", "target": "ACME.CORP", "is_acl": true},
+    {"id": "A10", "source": "SUPPORT-TIER1@ACME.CORP", "right": "GetChanges", "target": "ACME.CORP", "is_acl": true},
+    {"id": "A11", "source": "n.fathy@ACME.CORP", "right": "MemberOf", "target": "DOMAIN USERS@ACME.CORP", "is_acl": false},
+    {"id": "A12", "source": "DOMAIN ADMINS@ACME.CORP", "right": "GenericAll", "target": "ACME.CORP", "is_acl": true}
+  ]
+}

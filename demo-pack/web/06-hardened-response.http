@@ -1,0 +1,17 @@
+GET /account/profile HTTP/1.1
+Host: portal.acme-demo.example
+Cookie: __Host-sid=demo7d2e11b0
+
+=== RESPONSE ===
+HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; object-src 'none'
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Set-Cookie: __Host-sid=demo7d2e11b0; Path=/; Secure; HttpOnly; SameSite=Strict
+Cache-Control: no-store
+
+<html><body><h1>Your profile</h1><p>Signed in.</p></body></html>

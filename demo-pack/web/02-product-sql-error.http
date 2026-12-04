@@ -1,0 +1,12 @@
+GET /product.php?id=7%27 HTTP/1.1
+Host: shop.acme-demo.example
+Accept: text/html
+
+=== RESPONSE ===
+HTTP/1.1 500 Internal Server Error
+Server: Apache/2.4.29 (Ubuntu)
+X-Powered-By: PHP/7.2.24
+Content-Type: text/html; charset=UTF-8
+
+<b>Warning</b>: mysqli_fetch_assoc() expects parameter 1 to be mysqli_result, bool given in <b>/var/www/html/product.php</b> on line <b>23</b><br />
+You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near ''7''' at line 1

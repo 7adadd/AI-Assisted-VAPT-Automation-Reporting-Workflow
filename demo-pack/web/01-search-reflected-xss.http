@@ -1,0 +1,18 @@
+GET /search?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E&page=1 HTTP/1.1
+Host: shop.acme-demo.example
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)
+Accept: text/html
+Cookie: PHPSESSID=demo0f3b9c1e2a7d
+
+=== RESPONSE ===
+HTTP/1.1 200 OK
+Server: Apache/2.4.29 (Ubuntu)
+X-Powered-By: PHP/7.2.24
+Content-Type: text/html; charset=UTF-8
+Set-Cookie: PHPSESSID=demo0f3b9c1e2a7d; path=/
+
+<html><head><title>Search</title></head>
+<body>
+<h2>Results for: <script>alert(1)</script></h2>
+<p>No products matched your search.</p>
+</body></html>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Training fixture for the AegisVAPT demo: the hardened baseline (expected: no High/Medium findings). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.depi.demo.notessecure"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="NotesSecure (demo)"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
+
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".SearchActivity" android:exported="false" />
+
+        <provider
+            android:name=".NotesProvider"
+            android:authorities="com.depi.demo.notessecure.notes"
+            android:exported="false" />
+    </application>
+</manifest>

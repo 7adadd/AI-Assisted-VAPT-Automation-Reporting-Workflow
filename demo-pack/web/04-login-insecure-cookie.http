@@ -1,0 +1,13 @@
+POST /account/login HTTP/1.1
+Host: portal.acme-demo.example
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 41
+
+username=o.hassan&password=Demo-Only-0000
+
+=== RESPONSE ===
+HTTP/1.1 302 Found
+Location: /account/home
+Set-Cookie: auth_session=6c1f0a9e2b7d4c38; Path=/
+Set-Cookie: remember_me=o.hassan; Path=/; Expires=Fri, 01 Jan 2027 00:00:00 GMT
+Content-Length: 0

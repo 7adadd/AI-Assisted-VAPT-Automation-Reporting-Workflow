@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<!-- Demo fixture: synthetic lab scan output (documentation-range addresses 203.0.113.0/24 and 10.20.0.0/16). -->
+<nmaprun scanner="nmap" args="nmap -sV -sC -p- -oX acme-dmz-scan.xml 203.0.113.10 203.0.113.21 10.20.5.15" start="1764770000" startstr="Wed Dec  3 10:13:20 2026" version="7.95" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="65535" services="1-65535"/>
+<host starttime="1764770001" endtime="1764770412"><status state="up" reason="echo-reply" reason_ttl="54"/>
+<address addr="203.0.113.10" addrtype="ipv4"/>
+<hostnames><hostname name="www.acme-demo.example" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="54"/><service name="ssh" product="OpenSSH" version="7.2p2 Ubuntu 4ubuntu2.10" extrainfo="Ubuntu Linux; protocol 2.0" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:openbsd:openssh:7.2p2</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service>
+<script id="ssh2-enum-algos" output="&#xa;  kex_algorithms: (4)&#xa;      diffie-hellman-group14-sha1&#xa;      diffie-hellman-group1-sha1&#xa;      curve25519-sha256@libssh.org&#xa;      ecdh-sha2-nistp256&#xa;  encryption_algorithms: (4)&#xa;      aes128-ctr&#xa;      aes256-ctr&#xa;      3des-cbc&#xa;      arcfour256&#xa;  mac_algorithms: (3)&#xa;      hmac-sha2-256&#xa;      hmac-md5&#xa;      hmac-sha1"/>
+</port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="54"/><service name="http" product="nginx" version="1.18.0" extrainfo="Ubuntu" method="probed" conf="10"><cpe>cpe:/a:igor_sysoev:nginx:1.18.0</cpe></service>
+<script id="http-title" output="Did not follow redirect to https://www.acme-demo.example/"/>
+<script id="http-server-header" output="nginx/1.18.0 (Ubuntu)"/>
+</port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="54"/><service name="http" product="nginx" version="1.18.0" tunnel="ssl" method="probed" conf="10"><cpe>cpe:/a:igor_sysoev:nginx:1.18.0</cpe></service>
+<script id="ssl-enum-ciphers" output="&#xa;  TLSv1.0: &#xa;    ciphers: &#xa;      TLS_RSA_WITH_3DES_EDE_CBC_SHA (rsa 2048) - C&#xa;      TLS_RSA_WITH_AES_128_CBC_SHA (rsa 2048) - A&#xa;    compressors: &#xa;      NULL&#xa;    cipher preference: server&#xa;    warnings: &#xa;      64-bit block cipher 3DES vulnerable to SWEET32 attack&#xa;  TLSv1.2: &#xa;    ciphers: &#xa;      TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 (secp256r1) - A&#xa;      TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (secp256r1) - A&#xa;    compressors: &#xa;      NULL&#xa;    cipher preference: server&#xa;  least strength: C"/>
+<script id="ssl-cert" output="Subject: commonName=www.acme-demo.example&#xa;Issuer: commonName=R11/organizationName=Let&apos;s Encrypt/countryName=US&#xa;Public Key type: rsa&#xa;Public Key bits: 2048&#xa;Not valid before: 2026-10-01T00:00:00&#xa;Not valid after:  2026-12-30T23:59:59"/>
+</port>
+<port protocol="tcp" portid="3306"><state state="open" reason="syn-ack" reason_ttl="54"/><service name="mysql" product="MySQL" version="5.7.33-0ubuntu0.16.04.1" method="probed" conf="10"><cpe>cpe:/a:mysql:mysql:5.7.33-0ubuntu0.16.04.1</cpe></service>
+<script id="mysql-info" output="&#xa;  Protocol: 10&#xa;  Version: 5.7.33-0ubuntu0.16.04.1&#xa;  Thread ID: 41&#xa;  Capabilities flags: 65535&#xa;  Status: Autocommit&#xa;  Salt: demo-salt-0000"/>
+</port>
+</ports>
+<os><osmatch name="Linux 4.15 - 5.8" accuracy="95" line="67221"/></os>
+</host>
+<host starttime="1764770001" endtime="1764770398"><status state="up" reason="echo-reply" reason_ttl="118"/>
+<address addr="203.0.113.21" addrtype="ipv4"/>
+<hostnames><hostname name="files.acme-demo.example" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="21"><state state="open" reason="syn-ack" reason_ttl="118"/><service name="ftp" product="vsftpd" version="2.3.4" ostype="Unix" method="probed" conf="10"><cpe>cpe:/a:vsftpd:vsftpd:2.3.4</cpe></service>
+<script id="ftp-anon" output="Anonymous FTP login allowed (FTP code 230)&#xa;drwxr-xr-x    2 0        0            4096 Nov 20 09:12 pub&#xa;-rw-r--r--    1 0        0          184320 Nov 28 22:01 backup-2026-11.tar.gz"/>
+<script id="ftp-syst" output="&#xa;  STAT: &#xa;FTP server status:&#xa;     Connected to 198.51.100.7&#xa;     Logged in as ftp&#xa;     TYPE: ASCII&#xa;     vsFTPd 2.3.4 - secure, fast, stable&#xa;End of status"/>
+</port>
+<port protocol="tcp" portid="139"><state state="open" reason="syn-ack" reason_ttl="118"/><service name="netbios-ssn" product="Microsoft Windows netbios-ssn" method="probed" conf="10"><cpe>cpe:/o:microsoft:windows</cpe></service></port>
+<port protocol="tcp" portid="445"><state state="open" reason="syn-ack" reason_ttl="118"/><service name="microsoft-ds" product="Microsoft Windows Server 2008 R2 - 2012 microsoft-ds" method="probed" conf="10"><cpe>cpe:/o:microsoft:windows</cpe></service></port>
+<port protocol="tcp" portid="3389"><state state="open" reason="syn-ack" reason_ttl="118"/><service name="ms-wbt-server" product="Microsoft Terminal Services" method="probed" conf="10"><cpe>cpe:/o:microsoft:windows</cpe></service>
+<script id="rdp-enum-encryption" output="&#xa;  Security layer&#xa;    CredSSP (NLA): SUCCESS&#xa;    RDSTLS: SUCCESS&#xa;    SSL: SUCCESS&#xa;    Native RDP: SUCCESS&#xa;  RDP Encryption level: Client Compatible&#xa;    40-bit RC4: SUCCESS&#xa;    56-bit RC4: SUCCESS&#xa;    128-bit RC4: SUCCESS"/>
+</port>
+</ports>
+<hostscript>
+<script id="smb-protocols" output="&#xa;  dialects: &#xa;    NT LM 0.12 (SMBv1) [dangerous, but default]&#xa;    2:0:2&#xa;    2:1:0&#xa;    3:0:0"/>
+<script id="smb-security-mode" output="&#xa;  account_used: guest&#xa;  authentication_level: user&#xa;  challenge_response: supported&#xa;  message_signing: disabled (dangerous, but default)"/>
+<script id="smb2-security-mode" output="&#xa;  2:1:0: &#xa;    Message signing enabled but not required"/>
+<script id="smb-os-discovery" output="&#xa;  OS: Windows Server 2008 R2 Standard 7601 Service Pack 1&#xa;  Computer name: FILES01&#xa;  NetBIOS computer name: FILES01\x00&#xa;  Domain name: acme.corp&#xa;  FQDN: FILES01.acme.corp"/>
+</hostscript>
+</host>
+<host starttime="1764770001" endtime="1764770301"><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="10.20.5.15" addrtype="ipv4"/>
+<hostnames><hostname name="cache01.acme.corp" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="6379"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="redis" product="Redis key-value store" version="4.0.9" method="probed" conf="10"><cpe>cpe:/a:redislabs:redis:4.0.9</cpe></service>
+<script id="redis-info" output="&#xa;  Version: 4.0.9&#xa;  Operating System: Linux 4.15.0-112-generic x86_64&#xa;  Architecture: 64 bits&#xa;  Process ID: 911&#xa;  Used CPU (sys): 101.38&#xa;  Connected clients: 3&#xa;  Bind addresses: &#xa;    0.0.0.0"/>
+</port>
+<port protocol="tcp" portid="9200"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http" product="Elasticsearch REST API" version="6.8.0" extrainfo="name: es-node-1; cluster: acme-logs; Lucene 7.7.0" method="probed" conf="10"><cpe>cpe:/a:elasticsearch:elasticsearch:6.8.0</cpe></service></port>
+</ports>
+</host>
+<runstats><finished time="1764770412" timestr="Wed Dec  3 10:20:12 2026" summary="Nmap done at Wed Dec  3 10:20:12 2026; 3 IP addresses (3 hosts up) scanned in 412.31 seconds" elapsed="412.31" exit="success"/><hosts up="3" down="0" total="3"/></runstats>
+</nmaprun>

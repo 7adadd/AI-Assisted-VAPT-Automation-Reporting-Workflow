@@ -1,0 +1,11 @@
+GET /api/v2/orders/1043 HTTP/1.1
+Host: api.acme-demo.example
+Accept: application/json
+Authorization: Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJjdXN0b21lci0xMDQyIiwicm9sZSI6ImN1c3RvbWVyIn0.
+
+=== RESPONSE ===
+HTTP/1.1 200 OK
+Content-Type: application/json
+Access-Control-Allow-Origin: *
+
+{"order_id":1043,"customer_id":"customer-2210","status":"shipped","total":"129.90","shipping_address":"(demo data)"}

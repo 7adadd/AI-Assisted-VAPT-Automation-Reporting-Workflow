@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -22,6 +23,8 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 PROMPTS_DIR = ROOT / "prompts"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_DEMO_MODEL = "baidu/ernie-5.5-flash-preview:free"
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -103,6 +106,7 @@ def call_ollama(
     num_ctx: int = 6144,
     num_predict: int = 2048,
     timeout: int = 240,
+    response_format: str | Dict | None = None,
 ) -> Dict:
     url = validate_local_url(base_url)
     payload = {
@@ -116,8 +120,12 @@ def call_ollama(
             "num_predict": num_predict,
         },
     }
+    if response_format:
+        payload["format"] = response_format
     t0 = time.perf_counter()
-    resp = requests.post(f"{url}/api/generate", json=payload, timeout=timeout)
+    resp = requests.post(f"{url}/api/generate", json=payload, timeout=timeout, allow_redirects=False)
+    if 300 <= resp.status_code < 400:
+        raise ValueError("Local Ollama redirect blocked")
     resp.raise_for_status()
     wall_s = time.perf_counter() - t0
     data = resp.json()
@@ -140,6 +148,140 @@ def call_ollama(
         "total_s": round(total_ns / 1e9, 2) if total_ns else round(wall_s, 2),
         "wall_s": round(wall_s, 2),
     }
+
+
+def stream_ollama(model: str, prompt: str, system_prompt: str = "", base_url: str = DEFAULT_OLLAMA_URL,
+                  temperature: float = 0.15, num_ctx: int = 4096, num_predict: int = 700,
+                  response_format: str | Dict | None = "json", read_timeout: float = 45.0,
+                  deadline_s: float = 90.0):
+    """Stream tokens from the local Ollama /api/generate endpoint.
+
+    Yields ``{"token": str}`` chunks and finally ``{"done": True, "response": full_text, **stats}``.
+    ``read_timeout`` bounds the wait for any single chunk (first-token latency
+    included); ``deadline_s`` bounds the whole generation. Raises TimeoutError
+    when either is exceeded so callers can degrade gracefully.
+    """
+    url = validate_local_url(base_url)
+    payload = {"model": model, "prompt": prompt, "system": system_prompt, "stream": True,
+               "options": {"temperature": temperature, "num_ctx": num_ctx, "num_predict": num_predict}}
+    if response_format:
+        payload["format"] = response_format
+    t0 = time.perf_counter()
+    try:
+        resp = requests.post(f"{url}/api/generate", json=payload, stream=True,
+                             timeout=(5, read_timeout), allow_redirects=False)
+    except requests.exceptions.Timeout as exc:
+        raise TimeoutError("Local model did not start responding in time") from exc
+    if 300 <= resp.status_code < 400:
+        raise ValueError("Local Ollama redirect blocked")
+    resp.raise_for_status()
+    parts: List[str] = []
+    first_token_s = None
+    try:
+        for raw in resp.iter_lines():
+            if time.perf_counter() - t0 > deadline_s:
+                raise TimeoutError(f"Local model exceeded the {deadline_s:.0f}s generation budget")
+            if not raw:
+                continue
+            chunk = json.loads(raw)
+            token = chunk.get("response", "")
+            if token:
+                if first_token_s is None:
+                    first_token_s = time.perf_counter() - t0
+                parts.append(token)
+                yield {"token": token}
+            if chunk.get("done"):
+                eval_count = chunk.get("eval_count", 0) or 0
+                eval_ns = chunk.get("eval_duration", 0) or 0
+                yield {"done": True, "response": "".join(parts).strip(), "model": model,
+                       "eval_count": eval_count,
+                       "eval_tok_s": round(eval_count / (eval_ns / 1e9), 2) if eval_ns else 0.0,
+                       "first_token_s": round(first_token_s or 0.0, 2),
+                       "wall_s": round(time.perf_counter() - t0, 2)}
+                return
+    except requests.exceptions.ConnectionError as exc:  # read timeout surfaces here while streaming
+        raise TimeoutError("Local model stream stalled") from exc
+    finally:
+        resp.close()
+    raise ValueError("Local model stream ended without completion")
+
+
+ENRICH_SCHEMA = {"type": "object", "properties": {
+    "impact": {"type": "string"}, "remediation": {"type": "string"}, "cwe_owasp": {"type": "string"}},
+    "required": ["impact", "remediation", "cwe_owasp"]}
+ENRICH_SYSTEM = (
+    "You are a senior penetration tester writing one finding of an offline report. You receive ONE finding "
+    "that a deterministic engine already proved from a local artifact. Return ONLY JSON with keys: "
+    "impact (2-4 sentences: realistic business/technical impact of THIS finding), remediation (concrete fix: "
+    "the exact setting, code change or command), cwe_owasp (CWE id plus OWASP Top 10 2021 or MASVS category). "
+    "Rules: use only hosts, ports, accounts, files and line numbers that appear in the input; do not invent "
+    "CVEs, versions or new vulnerabilities; do not claim anything was exploited; do not change severity."
+)
+
+
+def synthesize_facts(model: str, facts: Dict) -> Dict:
+    """Enrich a bounded deterministic assessment without allowing model discoveries."""
+    prompt = json.dumps(facts, ensure_ascii=False)
+    system = (
+        "You are a local offline security reviewer. Return ONLY a JSON object with "
+        "a findings array. For each item use an existing finding_candidates.id and "
+        "optionally impact, remediation, cwe_or_owasp. Do not create findings, "
+        "identifiers, ports, entities, file names, lines, evidence or severity. "
+        "Never claim exploitation from passive data. No other keys."
+    )
+    schema = {"type": "object", "properties": {
+        "findings": {"type": "array", "items": {"type": "object", "properties": {
+            "id": {"type": "string"}, "impact": {"type": "string"},
+            "remediation": {"type": "string"}, "cwe_or_owasp": {"type": "string"}},
+            "required": ["id"], "additionalProperties": False}}},
+        "required": ["findings"], "additionalProperties": False}
+    return call_ollama(model=model, prompt=prompt, system_prompt=system,
+                       temperature=0.15, num_ctx=6144, num_predict=1024, response_format=schema)
+
+
+def call_openrouter(model: str, prompt_facts: Dict, timeout: int = 90) -> Dict:
+    """Send a caller-approved, sanitized fact payload to the fixed HTTPS provider."""
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        raise ValueError("OpenRouter API key is not configured")
+    if model not in {OPENROUTER_DEMO_MODEL}:
+        raise ValueError("OpenRouter model is not allowlisted")
+    system = (
+        "Return only a JSON object with findings. Each finding must reference an existing "
+        "finding_candidates.id. Optional fields: impact, remediation, cwe_or_owasp. "
+        "Do not add findings, ports, users, file names, evidence, or severity. "
+        "This is passive triage, not proof of exploitation."
+    )
+    schema = {"type": "object", "properties": {"findings": {"type": "array", "items": {
+        "type": "object", "properties": {"id": {"type": "string"}, "impact": {"type": "string"},
+        "remediation": {"type": "string"}, "cwe_or_owasp": {"type": "string"}},
+        "required": ["id"], "additionalProperties": False}}},
+        "required": ["findings"], "additionalProperties": False}
+    payload = {"model": model, "messages": [{"role": "system", "content": system},
+                                           {"role": "user", "content": json.dumps(prompt_facts, ensure_ascii=False)}],
+               "temperature": 0.15, "max_tokens": 1024, "reasoning": {"effort": "none"},
+               "response_format": {"type": "json_schema", "json_schema": {"name": "grounded_findings", "strict": True, "schema": schema}}}
+    started = time.perf_counter()
+    response = requests.post(OPENROUTER_ENDPOINT, json=payload,
+                             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                             timeout=timeout, allow_redirects=False)
+    if 300 <= response.status_code < 400:
+        raise ValueError("OpenRouter redirect blocked")
+    if response.status_code == 429:
+        retry_after = response.headers.get("Retry-After", "").strip()
+        wait = f"; Retry-After: {retry_after}s" if retry_after.isdigit() else ""
+        raise ValueError(f"OpenRouter rate limit (429){wait}")
+    response.raise_for_status()
+    if len(response.content) > 1024 * 1024:
+        raise ValueError("OpenRouter response exceeds 1 MiB")
+    data = response.json()
+    choices = data.get("choices", []) if isinstance(data, dict) else []
+    content = choices[0].get("message", {}).get("content") if choices else None
+    if not isinstance(content, str):
+        raise ValueError("OpenRouter returned no JSON text")
+    return {"model": model, "response": content, "wall_s": round(time.perf_counter() - started, 2),
+            "prompt_eval_count": data.get("usage", {}).get("prompt_tokens", 0),
+            "eval_count": data.get("usage", {}).get("completion_tokens", 0)}
 
 
 def main() -> int:
