@@ -1144,16 +1144,14 @@ def api_engagement_export(engagement_id: int, req: Optional[EngagementExportReq]
     base = f"AEG-{engagement_id:04d}-report-{time.strftime('%Y%m%d-%H%M%S')}"
     md_path, pdf_path, docx_path = (out_dir / f"{base}.{ext}" for ext in ("md", "pdf", "docx"))
     md_path.write_text(markdown_text, encoding="utf-8")
-    scope = (f"{engagement.get('client_or_lab') or 'Lab'} - passive offline analysis of "
-             f"{len(artifacts)} artifact(s)")[:200]
-    cmd = [sys.executable, str(SCRIPTS_DIR / "reporting" / "build_vapt_report.py"), str(md_path),
-           "--pdf", str(pdf_path), "--docx", str(docx_path),
-           "--title", (req.title or f"VAPT Assessment Report - {engagement['name']}")[:160],
-           "--subtitle", f"{len(verified)} analyst-verified finding(s) - evidence-cited, offline analysis",
-           "--doc-type", "Engagement Report (Verified Findings)",
-           "--date", time.strftime("%Y-%m-%d"), "--scope", scope]
-    if analyst:
-        cmd += ["--analyst", analyst]
+    data_path = out_dir / f"{base}.json"
+    data_path.write_text(json.dumps({
+        "engagement": engagement, "artifacts": [{k: a.get(k) for k in ("id", "filename", "artifact_type", "sha256", "size_bytes")}
+                                                for a in artifacts],
+        "verified": verified, "stats": store.review_stats(engagement_id), "analyst": analyst,
+        "title": (req.title or "").strip()[:160] or None}, default=str), encoding="utf-8")
+    cmd = [sys.executable, str(SCRIPTS_DIR / "reporting" / "engagement_report_pdf.py"), str(data_path),
+           "--pdf", str(pdf_path), "--md", str(md_path), "--docx", str(docx_path)]
     try:
         subprocess.run(cmd, check=True, timeout=240, capture_output=True, text=True)
     except subprocess.CalledProcessError as exc:
@@ -1161,6 +1159,8 @@ def api_engagement_export(engagement_id: int, req: Optional[EngagementExportReq]
         raise HTTPException(status_code=500, detail=f"Report build failed: {detail}") from exc
     except subprocess.TimeoutExpired as exc:
         raise HTTPException(status_code=504, detail="Report build timed out") from exc
+    finally:
+        data_path.unlink(missing_ok=True)
     files = []
     for label, path in (("Report (PDF)", pdf_path), ("Report (DOCX)", docx_path), ("Report source (Markdown)", md_path)):
         if path.exists():

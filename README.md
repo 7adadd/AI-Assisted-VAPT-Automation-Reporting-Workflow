@@ -82,13 +82,12 @@ AI-Assisted-VAPT-Automation-Reporting-Workflow/
 | **Week 4 AI Draft vs Final** | [`deliverables/VAPT-Report-Human-Edited.pdf`](deliverables/VAPT-Report-Human-Edited.pdf) | Human-edited report; CVSS vectors are re-computed by `calc_cvss.py` |
 | **Hallucination Audit** | [`deliverables/week4-hallucination-check-and-diff.md`](deliverables/week4-hallucination-check-and-diff.md) | Recorded validation outcomes; challenge evaluator signals are heuristic unless explicitly human-adjudicated |
 | **Reusable SOP** | [`deliverables/REUSABLE-VAPT-AI-SOP.pdf`](deliverables/REUSABLE-VAPT-AI-SOP.pdf) | End-to-end repeatable workflow SOP |
-| **Presentation (v1.3, current)** | [`deliverables/DEPI-Project5-Presentation-v2.pptx`](deliverables/DEPI-Project5-Presentation-v2.pptx) | 16-slide deck: engagements, two-stage pipeline + grounding guard, native APK reader, demo-pack answer key, live demo plan. Built by `scripts/reporting/build_presentation_v2.py` |
-| **Presentation (original)** | [`deliverables/DEPI-Project5-Presentation.pptx`](deliverables/DEPI-Project5-Presentation.pptx) | 15-slide defense deck covering Weeks 1–4, AegisVAPT GUI, 12-challenge suite & Port Solver |
+| **Presentation** | [`deliverables/DEPI-Project5-Presentation-v2.pptx`](deliverables/DEPI-Project5-Presentation-v2.pptx) | 20 slides organised by Week 1–4 (network & AD recon, web & mobile, reporting & QA) with real workbench screenshots. Built by `scripts/reporting/build_presentation_v2.py` |
+| **Infographic** | [`deliverables/infographic/AegisVAPT-Infographic.png`](deliverables/infographic/AegisVAPT-Infographic.png) | One-slide 16:9 project roadmap (PNG + PPTX). Built by `scripts/reporting/build_infographic.py` |
 | **Instructor Walkthrough** | [`docs/INSTRUCTOR-WALKTHROUGH.md`](docs/INSTRUCTOR-WALKTHROUGH.md) | Arabic, timed 15-minute live-demo script with expected numbers, Q&A and troubleshooting |
 | **Demo Pack** | [`demo-pack/README.md`](demo-pack/README.md) | Never-loaded evidence for a live demo: 2 APKs, Nmap, BloodHound, 6 HTTP captures, with an answer key asserted by tests |
 | **AegisVAPT Workbench** | [`run_gui.py`](run_gui.py) | Two loopback UI modes; artifact analyzer / dashboard / graph / reports with session-token hardening. Network-dependent lab routes are disabled. |
 | **Challenge Suite Eval** | [`deliverables/challenge-evaluation-results.md`](deliverables/challenge-evaluation-results.md) | 12/12 passive diagnoses across DVWA + PortSwigger patterns |
-| **Defense & Walkthrough Guide** | [`deliverables/PROJECT-WALKTHROUGH-AND-DEFENSE-GUIDE.pdf`](deliverables/PROJECT-WALKTHROUGH-AND-DEFENSE-GUIDE.pdf) | Complete Arabic walkthrough of Weeks 1–4, post-plan additions, live demo script & 12 Q&A cards |
 
 ## Documentation Map
 

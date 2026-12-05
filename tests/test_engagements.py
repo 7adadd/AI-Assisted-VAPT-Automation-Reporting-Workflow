@@ -235,13 +235,20 @@ class EngagementFlowTests(unittest.TestCase):
         keep, drop = findings[0], findings[1]
         self.client.patch(f"/api/findings/{keep['id']}", json={"review_status": "Verified"}, headers=HEADERS)
         self.client.patch(f"/api/findings/{drop['id']}", json={"review_status": "Hallucination"}, headers=HEADERS)
-        with patch("app.main.subprocess.run") as run:
+        seen = {}
+
+        def fake_run(cmd, **kw):  # the data file is removed after the build, so read it during the call
+            seen["cmd"] = cmd
+            seen["data"] = json.loads(Path(cmd[2]).read_text(encoding="utf-8"))
+
+        with patch("app.main.subprocess.run", side_effect=fake_run):
             r = self.client.post(f"/api/engagements/{eid}/export", json={"analyst": "Unit Tester"}, headers=HEADERS)
         self.assertEqual(r.status_code, 200, r.text)
-        cmd = run.call_args.args[0]
-        self.assertIn("--analyst", cmd)
+        cmd, data = seen["cmd"], seen["data"]
+        self.assertEqual(data["analyst"], "Unit Tester")
+        self.assertEqual([f["id"] for f in data["verified"]], [keep["id"]])
         self.assertTrue(str(ENGAGEMENT_REPORTS_DIR) in cmd[cmd.index("--pdf") + 1])
-        md = Path(cmd[2]).read_text(encoding="utf-8")
+        md = Path(cmd[cmd.index("--md") + 1]).read_text(encoding="utf-8")
         self.assertIn(keep["title"].split("'")[0][:30], md)
         self.assertNotIn(drop["title"], md)
         self.assertIn("AEG-001", md)

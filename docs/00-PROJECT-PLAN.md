@@ -183,7 +183,7 @@ See [`../README.md`](../README.md#repository-structure) — the skeleton already
 - [x] **Week 1:** AI lab setup guide · local model benchmarks (`llama3.2:3b` + `qwen2.5:3b` × 6 tasks) · 24-template prompt library (`prompts/`) · privacy/ethics checklist
 - [x] **Week 2:** AI-assisted AD & recon analysis (`deliverables/week2-ad-recon-analysis.md`) · 6 generated scripts (`scripts/generated/`) · validation notes (`evidence/validation-log.md`, Week 2 accuracy 50% verified / 25% partial / 25% hallucinated) · BloodHound ground truth
 - [x] **Week 3:** AI-assisted web/mobile findings (`deliverables/week3-web-mobile-analysis.md`) · 5 live DVWA PoCs with screenshots · `jadx` DIVA static code review · 2 Frida scripts syntax/signature-verified (not device-executed per the recorded scope note) · Week 3 accuracy 58.3% verified
-- [x] **Week 4:** Final AI-assisted VAPT report (`VAPT-Report-AI-Draft.pdf`) · human-edited report (`VAPT-Report-Human-Edited.pdf/.docx`) · hallucination check & diff (`week4-hallucination-check-and-diff.md`) · reusable SOP (`REUSABLE-VAPT-AI-SOP.pdf`) · presentation (`DEPI-Project5-Presentation.pptx`)
+- [x] **Week 4:** Final AI-assisted VAPT report (`VAPT-Report-AI-Draft.pdf`) · human-edited report (`VAPT-Report-Human-Edited.pdf/.docx`) · hallucination check & diff (`week4-hallucination-check-and-diff.md`) · reusable SOP (`REUSABLE-VAPT-AI-SOP.pdf`) · presentation (`DEPI-Project5-Presentation-v2.pptx`) · infographic
 
 ## 7b. Post-Plan Evolution — VAPT Studio & Agentic Port Solver (added after Week 4)
 

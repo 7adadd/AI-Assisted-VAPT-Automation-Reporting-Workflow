@@ -197,6 +197,47 @@ class Deck:
         return s
 
 
+# ---------------------------------------------------------------- motion
+_P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+
+
+def add_motion(prs, header_shapes: int = 7) -> None:
+    """Fade transition on every slide; content (after the header) fades in, staggered, with the slide."""
+    from lxml import etree
+    for idx, slide in enumerate(prs.slides):
+        sld = slide._element
+        for old in sld.findall(qn("p:transition")) + sld.findall(qn("p:timing")):
+            sld.remove(old)
+        kind = "<p:push dir=\"u\"/>" if idx in (6, 7, 9, 11, 14, 16) else "<p:fade/>"
+        sld.append(etree.fromstring(f'<p:transition {_P} spd="med">{kind}</p:transition>'))
+        shapes = list(slide.shapes)
+        content = shapes[header_shapes:] if idx not in (0, len(prs.slides) - 1) else []
+        if not content:
+            continue
+        nid, effects = 5, []
+        for k, sh in enumerate(content):
+            delay = min(k, 8) * 120
+            effects.append(
+                f'<p:par><p:cTn id="{nid}" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="withEffect">'
+                f'<p:stCondLst><p:cond delay="{delay}"/></p:stCondLst><p:childTnLst>'
+                f'<p:set><p:cBhvr><p:cTn id="{nid + 1}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+                f'<p:tgtEl><p:spTgt spid="{sh.shape_id}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>'
+                f'</p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>'
+                f'<p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="{nid + 2}" dur="450"/>'
+                f'<p:tgtEl><p:spTgt spid="{sh.shape_id}"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>')
+            nid += 3
+        xml = (f'<p:timing {_P}><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+               '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+               '<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst>'
+               '<p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+               + "".join(effects) +
+               '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn>'
+               '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+               '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+               '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+        sld.append(etree.fromstring(xml))
+
+
 # ---------------------------------------------------------------- slides
 def build(out: Path) -> None:
     stats = json.loads((ROOT / "evidence" / "week4" / "presentation-stats.json").read_text(encoding="utf-8"))
@@ -217,7 +258,7 @@ def build(out: Path) -> None:
              "enrichment behind a grounding guard, and reports built only from analyst-verified findings.",
              16, INK)
     rect(s, 0.95, 5.45, 1.6, 0.06, fill=TEAL)
-    text_box(s, 0.95, 5.65, 11, 0.4, "Mohamed Reda Elhaddad (@7adadd)", 16, NAVY, True)
+    text_box(s, 0.95, 5.65, 11, 0.4, "Team 2  |  CAI5_ISS3_S3", 16, NAVY, True)
     text_box(s, 0.95, 6.05, 11, 0.4, "DEPI Graduation Program  ·  Project 5  ·  December 2026", 13, MUTED)
 
     # 2 — Problem & principles
@@ -323,141 +364,196 @@ def build(out: Path) -> None:
         ("Top risks:", "one click opens the finding with its evidence already displayed."),
     ], 8.15, 1.5, 4.6, 5.3, size=13.5, gap=12)
 
-    # 7 — APK
-    s = d.slide("Reading a compiled APK directly", "Android · native APK reader")
+    # ================================================================ WEEKS
+    import statistics as st
+    sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts" / "ingest")]
+    from analysis_pipeline import extract as _extract
+    bench_path = ROOT / "evidence" / "week1" / "benchmark-raw.json"
+    bench = {}
+    if bench_path.exists():
+        recs = json.loads(bench_path.read_text(encoding="utf-8"))
+        for m in sorted({r["model"] for r in recs}):
+            xs = [r for r in recs if r["model"] == m]
+            bench[m] = (st.mean(r["eval_tok_s"] for r in xs), st.mean(r["auto_grounding_score"] for r in xs))
+    q = bench.get("qwen2.5:3b", (69.3, 5.0)); ll = bench.get("llama3.2:3b", (39.3, 4.33))
+
+    # 7 — Week 1
+    s = d.slide("AI lab setup, local model benchmarks & prompt library", "Week 1 · AI lab & prompt engineering")
+    picture(s, crop(SHOTS / "w1-dashboard.png", (0.208, 0.165, 0.985, 0.82), "w1-dash.png"), 0.6, 1.45, 7.3, 4.0)
+    stat(s, 0.6, 5.7, 2.3, 1.15, f"{q[0]:.1f}", "tok/s · qwen2.5:3b (avg)")
+    stat(s, 3.1, 5.7, 2.3, 1.15, f"{ll[0]:.1f}", "tok/s · llama3.2:3b (avg)", color=NAVY)
+    stat(s, 5.6, 5.7, 2.3, 1.15, "24", "versioned prompt templates")
+    bullets(s, [
+        ("Local runtime:", "Ollama on 127.0.0.1:11434, RTX 3050 Ti (4 GB). The lab guide also documents LM Studio and GPT4All."),
+        ("Benchmark:", f"6 security tasks × 2 models. qwen2.5:3b scored {q[1]:.1f}/5 grounding, llama3.2:3b {ll[1]:.1f}/5 → qwen became the primary model."),
+        ("Prompt library:", "recon R1–R4, AD AD1–AD5, web W1–W5 + PS1, mobile M1–M4, reporting RP1–RP5; every answer must cite [source:line] or say UNKNOWN."),
+        ("Privacy & ethics:", "rules P1–P6 / E1–E8: no cloud LLM, evidence kept local, non-destructive testing only."),
+    ], 8.2, 1.5, 4.55, 5.4, size=12.5, gap=10)
+
+    # 8 — Week 2 · Network 1: the real recon
+    s = d.slide("Recon: scanning our own lab and letting AI read the result", "Week 2 · Network (1 of 2)")
+    flow = [("Kali WSL2", "nmap -sV -sC 127.0.0.1"), ("nmap-lab.xml", "real scan output"),
+            ("Parser", "nmap_to_context.py"), ("AI R1–R4", "explain ports & versions"), ("Validation", "every claim checked")]
+    for i, (h, t) in enumerate(flow):
+        x = 0.6 + i * 2.48
+        rect(s, x, 1.45, 2.2, 0.95, fill=TEAL_SOFT, line=TEAL, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.12)
+        text_box(s, x + 0.12, 1.5, 1.96, 0.38, h, 13, NAVY, True, align=PP_ALIGN.CENTER)
+        text_box(s, x + 0.12, 1.88, 1.96, 0.45, t, 10, MUTED, align=PP_ALIGN.CENTER, font="Consolas" if i in (0, 2) else FONT)
+        if i < 4:
+            arrow(s, x + 2.22, 1.92, x + 2.46, 1.92)
+    picture(s, crop(SHOTS / "w2-real-nmap-findings.png", (0, 0, 1, 0.62), "w2-nmap.png"), 0.6, 2.65, 6.6, 4.25)
+    bullets(s, [
+        ("Real scan, real ports:", "open 80/tcp Apache 2.4.68 (DVWA), 3306/tcp MariaDB 11.8.8, 8888/tcp Werkzeug; closed 22, 443, 445, 8080."),
+        ("What the AI did:", "R1 mapped all open ports with [nmap:port] citations (W2-01 ✔). llama3.2:3b put Werkzeug on port 80 and called the default page exploitable (W2-03 ✘, caught)."),
+        ("Why only Low findings:", "the target is 127.0.0.1, our own machine. Exposure-aware rules do not inflate loopback services — the same ports on a public host are rated higher."),
+        ("Script generated:", "nmap_triage_verifier.py re-checks the AI's port list against the XML."),
+    ], 7.45, 2.7, 5.3, 4.2, size=12, gap=8)
+
+    # 9 — Week 2 · Network 2: exposure rules on a realistic network
+    dmz = _extract((ROOT / "demo-pack/network/acme-dmz-scan.xml").read_text(encoding="utf-8"), "acme-dmz-scan.xml")["findings"]
+    dmz = sorted(dmz, key=lambda f: (["Critical", "High", "Medium", "Low", "Info"].index(f["severity"]), -(f.get("cvss_score") or 0)))
+    s = d.slide("Network findings on a realistic DMZ scan", "Week 2 · Network (2 of 2)")
+    table(s, ["Severity", "Finding (from acme-dmz-scan.xml, 3 hosts)", "CVSS"],
+          [[(f["severity"],), f["title"][:78], f"{f.get('cvss_score') or '—'}"] for f in dmz[:9]],
+          0.6, 1.45, 7.6, col_w=[1.2, 5.6, 0.8], size=10.5, row_h=0.47)
+    stat(s, 8.55, 1.45, 2.0, 1.15, str(len(dmz)), "findings, each with file:line")
+    stat(s, 10.75, 1.45, 2.0, 1.15, "0", "on hardened-web.nmap", color=RGBColor(0x15, 0x80, 0x3D))
+    bullets(s, [
+        ("Same parser, richer target:", "a 3-host DMZ scan shows what the rules catch when real exposure exists."),
+        ("Evidence-based severity:", "backdoored vsFTPd 2.3.4 and unauthenticated Redis are Critical; an open 80/443 alone is never High."),
+        ("Proof of precision:", "the hardened scan (HTTP→HTTPS redirect, TLS 1.2/1.3, current OpenSSH) gives zero findings."),
+    ], 8.55, 2.85, 4.2, 4.0, size=12.5, gap=10)
+
+    # 10 — Week 2 · AD 1: attack paths
+    s = d.slide("Active Directory: attack paths the AI must not invent", "Week 2 · Active Directory (1 of 2)")
+    picture(s, SHOTS / "w2-lab-ad-paths.png", 0.6, 1.45, 6.9, 4.6)
+    text_box(s, 0.6, 6.15, 6.9, 0.7, "Real screenshot: LAB.LOCAL BloodHound graph in the workbench — 11 nodes, 8 edges, 4 paths to Tier-0.", 11, MUTED)
+    bullets(s, [
+        ("Ground truth first:", "bloodhound_to_context.py runs BFS over the graph, so every path is computed, not guessed."),
+        ("Path 1 (AI ✔, W2-04):", "m.ali → GenericAll → svc-backup → MemberOf → IT-Admins → WriteDacl → Domain Admins."),
+        ("Path 2:", "j.smith (AS-REP roastable) → ForceChangePassword → svc-sync → DCSync → LAB.LOCAL."),
+        ("Hallucination caught (W2-05 ✘):", "qwen2.5:3b attached edge E02 to svc-sync; the BFS ground truth shows E02 belongs to svc-backup."),
+        ("Explained hop by hop:", "the workbench writes one sentence per edge, with the JSON line it came from."),
+    ], 7.8, 1.5, 4.95, 5.4, size=12.5, gap=9)
+
+    # 11 — Week 2 · AD 2: permissions, Kerberos, scripts
+    s = d.slide("Permission analysis, Kerberos accounts & generated audit scripts", "Week 2 · Active Directory (2 of 2)")
+    picture(s, crop(SHOTS / "w2-lab-ad-findings.png", (0, 0, 1, 0.75), "w2-adf.png"), 0.6, 1.45, 6.4, 5.45)
+    bullets(s, [
+        ("ACL analysis (AD2, W2-06 ✔):", "5 dangerous ACEs found in acl_dump.txt — GenericAll, WriteDacl, ForceChangePassword, GetChanges + GetChangesAll — benign rows ignored."),
+        ("Kerberos (AD5):", "j.smith AS-REP roastable (DONT_REQ_PREAUTH) ✔; llama3.2:3b swapped the accounts and invented klist flags (W2-07 ✘)."),
+        ("Scripts (AD3):", "ad_acl_audit.ps1, ad_spn_audit.ps1 (read-only, 0 AST errors), bh_path_auditor.py, nmap_triage_verifier.py."),
+        ("Deliberate non-findings:", "GetChanges alone ≠ DCSync · disabled account with SPN ≠ Kerberoastable · unconstrained delegation on a DC is expected."),
+        ("Week 2 accuracy:", "12 claims → 6 verified, 3 partial, 3 hallucinated — all caught before the report."),
+    ], 7.3, 1.5, 5.45, 5.4, size=12, gap=9)
+
+    # 12 — Week 3 · Web 1
+    s = d.slide("Web: AI explains Burp/HTTP traffic and suggests safe payloads", "Week 3 · Web (1 of 3)")
+    picture(s, SHOTS / "w3-web-findings.png", 0.6, 1.45, 6.6, 4.4)
+    bullets(s, [
+        ("W1 · request explainer:", "each request/response pair is explained with exact line citations; burp_to_context.py strips noise first."),
+        ("W2 · payload suggester:", "proposes test payloads for the parameter that reflects or errors."),
+        ("W5 · safety gate:", "rejects destructive payloads (DROP TABLE, rm, shutdown) before anything is tried in the lab."),
+        ("Secrets masked:", "Authorization headers, cookies, JWTs and keys appear as [REDACTED]."),
+        ("Calibrated:", "JWT alg=none is a Review Candidate — the capture does not prove the server accepted it."),
+    ], 7.5, 1.5, 5.25, 5.4, size=12.5, gap=9)
+    text_box(s, 0.6, 6.0, 6.6, 0.8, "Real screenshot: three HTTP captures analysed — error-based SQLi (Critical), reflected XSS, cookie and header issues.", 11, MUTED)
+
+    # 13 — Week 3 · Web 2: DVWA PoCs
+    s = d.slide("Validated PoCs on our own DVWA (Kali WSL2)", "Week 3 · Web (2 of 3)")
+    pocs = [("poc-01-sqli.png", "SQL injection (UNION)", "user hashes extracted"), ("poc-02-xss-reflected.png", "Reflected XSS", "alert fired in browser"),
+            ("poc-04-cmdi.png", "Command injection", "uid=33(www-data)"), ("poc-05-lfi.png", "Local file inclusion", "/etc/passwd read")]
+    for i, (fn, h, t) in enumerate(pocs):
+        x = 0.6 + i * 3.08
+        picture(s, ROOT / "deliverables" / "assets" / fn, x, 1.5, 2.85, 3.7)
+        text_box(s, x, 5.3, 2.85, 0.35, h, 13, NAVY, True)
+        text_box(s, x, 5.65, 2.85, 0.35, t, 11, MUTED)
+    rect(s, 0.6, 6.15, 12.13, 0.7, fill=TEAL_SOFT, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.15)
+    text_box(s, 0.8, 6.18, 11.8, 0.64, "Every AI-suggested payload passed the W5 safety gate first; all PoCs ran only against our own DVWA and were captured with Playwright.",
+             12, NAVY, anchor=MSO_ANCHOR.MIDDLE)
+
+    # 14 — Week 3 · Web 3: Stage 2 + challenge suite
+    s = d.slide("Local AI enrichment behind a grounding guard", "Week 3 · Web (3 of 3)")
+    picture(s, crop(SHOTS / "stage2-ai.png", (0, 0.575, 1, 1), "stage2.png"), 0.6, 1.45, 7.6, 4.3)
+    stat(s, 0.6, 5.95, 2.4, 0.95, "12 / 12", "DVWA + PortSwigger patterns diagnosed")
+    stat(s, 3.2, 5.95, 2.4, 0.95, "2 / 2", "AI enrichments accepted")
+    stat(s, 5.8, 5.95, 2.4, 0.95, "≈ 1.7 s", "per finding (warm model)")
+    bullets(s, [
+        ("Live in the workbench:", "qwen2.5:3b streams improved impact and remediation text into the page."),
+        ("Grounding guard:", "any port, host, line, file or CVE the model mentions that is not in Stage 1 facts rejects the field."),
+        ("Challenge suite:", "6 DVWA + 6 PortSwigger captures (SQLi, XSS, CMDi, LFI, CSRF, SSRF, XXE, SSTI, IDOR, JWT) — passive triage."),
+        ("Fail-safe:", "rule findings are saved before the model runs; losing Ollama loses nothing."),
+    ], 8.5, 1.5, 4.25, 5.4, size=12.5, gap=10)
+
+    # 15 — Week 3 · Mobile 1: DIVA
+    s = d.slide("Mobile: DIVA review, code explanation & Frida scripts", "Week 3 · Mobile (1 of 2)")
+    picture(s, crop(SHOTS / "w3-diva-findings.png", (0, 0, 1, 0.7), "w3-diva.png"), 0.6, 1.45, 6.4, 5.45)
+    bullets(s, [
+        ("AI code explanation (M1/M3):", "jadx output of diva-beta.apk reviewed — hardcoded key, cleartext logging, plaintext storage, debuggable + allowBackup."),
+        ("Hallucinations caught:", "llama3.2:3b called a RuntimeException 'weak crypto' (W3-08 ✘); the SSL-pinning script invented an OkHttp API (W3-10 ✘, fixed)."),
+        ("Frida (M2):", "frida_diva_hardcode_hook.js and frida_ssl_pinning_bypass.js — syntax and method signatures validated; no rooted device, so not run on-device."),
+        ("Real screenshot:", "the workbench on the real DIVA APK — 22 findings, every DIVA challenge category."),
+    ], 7.3, 1.5, 5.45, 5.4, size=12, gap=10)
+
+    # 16 — Week 3 · Mobile 2: native APK reader
+    s = d.slide("Reading a compiled APK directly — no decompiler", "Week 3 · Mobile (2 of 2)")
     picture(s, crop(SHOTS / "apk-sqli-viewer.png", (0, 0.052, 1, 0.68), "apk-sqli.png"), 0.6, 1.4, 6.9, 5.5)
     bullets(s, [
         ("Binary manifest decoded:", "AXML → readable AndroidManifest.xml (debuggable, allowBackup, exported components)."),
-        ("DEX bytecode listed in-process:", "strings, types, methods, instructions and original line numbers from debug info."),
+        ("DEX bytecode listed in-process:", "strings, methods, instructions and original line numbers from debug info."),
         ("Nothing external:", "no jadx, no apktool, no emulator, no code executed. Library classes are skipped."),
-        ("Results:", "ShopLite 19 findings (2 High · 14 Medium · 3 Low); NotesSecure-hardened 0; real DIVA APK 22 in < 0.1 s."),
-        ("Precision:", "a constant execSQL(\"CREATE TABLE …\") is not flagged; only the concatenated rawQuery is. Secrets appear as [REDACTED]."),
+        ("Results:", "ShopLite 19 findings; NotesSecure-hardened 0; real DIVA 22 in < 0.1 s."),
+        ("Precision:", "a constant execSQL(\"CREATE TABLE …\") is not flagged; only the concatenated rawQuery is."),
     ], 7.8, 1.45, 4.95, 5.4, size=12.5, gap=9)
 
-    # 8 — AD + network
-    s = d.slide("Active Directory paths and network exposure", "BloodHound · Nmap")
-    picture(s, SHOTS / "attack-paths.png", 0.6, 1.4, 6.9, 4.65)
-    text_box(s, 0.6, 6.15, 6.9, 0.8,
-             "Longest path (6 hops): o.hassan → ForceChangePassword → svc-sql → Server Admins → AdminTo → WS-SUPPORT07 → Domain Admin session.",
-             11.5, MUTED)
-    bullets(s, [
-        ("BloodHound · 12 findings:", "4 Critical · 6 High · 2 Medium. Paths found by BFS, explained hop by hop."),
-        ("Deliberate non-findings:", "SUPPORT-TIER1 has GetChanges only (DCSync needs both rights) · disabled old.admin is not Kerberoastable · DC01 unconstrained delegation is expected on a DC."),
-        ("Nmap · 16 findings:", "vsFTPd 2.3.4 backdoor banner, unauthenticated Redis, SMBv1, SMB signing off, TLS 1.0 / 3DES, RDP without NLA."),
-        ("Hardened scan · 0:", "port 80 only redirects to HTTPS. An open 80/443 alone is never rated High."),
-    ], 7.8, 1.45, 4.95, 5.4, size=12.5, gap=10)
-
-    # 9 — Stage 2
-    s = d.slide("Stage 2: local AI, held to the evidence", "Live demo · AI + grounding guard")
-    picture(s, crop(SHOTS / "stage2-ai.png", (0, 0.575, 1, 1), "stage2.png"), 0.6, 1.45, 7.6, 4.3)
-    stat(s, 0.6, 5.95, 2.4, 0.95, "2 / 2", "AI enrichments accepted")
-    stat(s, 3.2, 5.95, 2.4, 0.95, "≈ 1.7 s", "per finding (warm model)")
-    stat(s, 5.8, 5.95, 2.4, 0.95, "≈ 70", "tokens / s on RTX 3050 Ti")
-    bullets(s, [
-        ("Local model:", "qwen2.5:3b through Ollama on 127.0.0.1, streamed token by token into the page."),
-        ("What the AI may change:", "impact and remediation wording. Facts come from Stage 1."),
-        ("Grounding guard:", "every port, host, line, file and AD node the model mentions is checked against Stage 1 facts; one invented fact rejects the field."),
-        ("Fail-safe:", "Stage 1 is already saved, so stopping the model or losing Ollama never loses findings."),
-    ], 8.5, 1.5, 4.25, 5.4, size=12.5, gap=10)
-
-    # 10 — Review & report
-    s = d.slide("The analyst decides what reaches the report", "Review · Report")
-    picture(s, SHOTS / "report-readiness.png", 0.6, 1.5, 7.3, 2.85)
-    bullets(s, [
-        ("Keyboard review:", "V = Verified · E = Needs Edit · H = Hallucination · ↑/↓ to move."),
-        ("Bulk action:", "Verify all \"Confirmed\" pending — only findings whose proof is confirmed in the file."),
-        ("CVSS 3.1:", "edit the vector; score and severity are recomputed on the server, so they can never disagree."),
-    ], 0.6, 4.6, 7.3, 2.3, size=13, gap=9)
-    bullets(s, [
-        ("Readiness checklist:", "how many findings will be exported, and why the rest are excluded."),
-        ("Report:", "PDF + DOCX + Markdown, built from Verified findings only."),
-        ("Hallucinations:", "kept in an appendix for the audit trail, never in the body."),
-        ("Every finding:", "keeps its file:line citation in the exported report."),
-    ], 8.2, 1.55, 4.55, 5.3, size=13, gap=12)
-
-    # 11 — Answer key
-    s = d.slide("Demo pack: expected results the instructor can check", "Answer key · demo-pack/README.md")
-    table(s, ["File", "Track", "Findings", "What it proves"], [
-        [("ShopLite-insecure.apk",), "Android APK", "19", "Compiled APK read directly; every finding cites a line in the decoded output"],
-        [("NotesSecure-hardened.apk",), "Android APK", "0", "Same kind of app built safely: parameterised SQL, PBKDF2, AES-GCM, nothing exported"],
-        [("acme-dmz-scan.xml",), "Nmap XML", "16", "Backdoor banner, Redis, SMBv1/signing, weak TLS and SSH, RDP without NLA"],
-        [("hardened-web.nmap",), "Nmap -oN", "0", "Redirect-only port 80, TLS 1.2/1.3, current OpenSSH"],
-        [("acme-corp-bloodhound.json",), "BloodHound", "12", "BFS paths to Tier-0, DCSync, Kerberoast, AS-REP roast, delegation"],
-        [("01 – 05 *.http",), "HTTP", "3·2·2·2·2", "XSS, error-based SQLi, JWT alg=none (Review Candidate), cookies, SSRF + SSTI"],
-        [("06-hardened-response.http",), "HTTP", "0", "HSTS, CSP, X-Frame-Options, __Host- cookie with all flags"],
-        [("diva-beta.apk (real, public)",), "Android APK", "22", "Every DIVA challenge category, in under 0.1 s"],
-    ], 0.6, 1.45, 12.13, col_w=[3.0, 1.55, 1.25, 6.33], size=11.5, row_h=0.52)
-    text_box(s, 0.6, 6.35, 12.1, 0.55,
-             "All fixtures are synthetic (documentation IP ranges, .example / .corp domains, fake keys). "
-             "tests/test_apk_and_demo_pack.py asserts every number in this table.", 11.5, MUTED)
-
-    # 12 — Journey
-    s = d.slide("Project journey: Weeks 1 – 4 validation (historical)", "How we got here")
-    table(s, ["Week / phase", "Claims checked", "Verified", "Partial", "Hallucinated", "Net result"],
+    # 17 — Week 4 · 1: QA
+    s = d.slide("Hallucination check & AI draft vs human-edited report", "Week 4 · Reporting & QA (1 of 2)")
+    table(s, ["Week / phase", "Claims", "Verified", "Partial", "Hallucinated", "Net result"],
           [[(r[0],)] + r[1:] for r in stats["accuracy_rows"]],
-          0.6, 1.45, 12.13, col_w=[2.85, 1.55, 1.75, 1.55, 1.75, 2.68], size=11.5, row_h=0.55)
+          0.6, 1.45, 12.13, col_w=[2.85, 1.3, 1.85, 1.6, 1.85, 2.68], size=11.5, row_h=0.52)
+    stat(s, 0.6, 4.25, 2.9, 1.2, "10.3%", "word similarity, AI draft → human-edited", color=AMBER)
+    stat(s, 3.7, 4.25, 2.9, 1.2, "9 / 9", "CVSS scores recomputed by calc_cvss.py")
+    stat(s, 6.8, 4.25, 2.9, 1.2, "339", "ungrounded words removed", color=RED)
+    stat(s, 9.9, 4.25, 2.83, 1.2, "0", "hallucinations in the final report")
     bullets(s, [
-        ("Week 1:", "6 tasks × 2 local models benchmarked (llama3.2:3b and qwen2.5:3b, 57–81 tok/s on a 4 GB GPU)."),
-        ("Weeks 2 – 3:", "BFS ground truth for AD paths, 5 verified DVWA PoCs, DIVA mobile review."),
-        ("Week 4:", stats["diff_summary"] + "."),
-        ("Lesson that shaped v1.3:", "about 1 in 4 raw model claims was wrong, so facts now come from rules and the model is fenced by a guard."),
-    ], 0.6, 4.45, 12.13, 2.5, size=12.5, gap=7)
+        ("Generated with RP1–RP5:", "executive summary, findings, CVSS, remediation — then edited by a human and diffed with diff_draft.py."),
+        ("Lesson:", "about 1 in 4 raw model claims was wrong, so the final workbench takes facts from rules and fences the model with a guard."),
+    ], 0.6, 5.7, 12.13, 1.2, size=12.5, gap=6)
 
-    # 13 — Quality
-    s = d.slide("Quality: tested, not just demonstrated", "Testing")
-    table(s, ["Suite", "What it checks"], [
-        [("test_apk_and_demo_pack.py",), "AXML decoding, DIVA and ShopLite rule sets, hardened files = 0, APK upload API and source viewer"],
-        [("test_engine_quality.py · test_pipeline_quality.py",), "Rule precision per track and the grounding guard on invented facts"],
-        [("test_engagements.py",), "Engagement store, review decisions, CVSS recompute, live report export"],
-        [("test_gui_api.py · test_solver_unit.py",), "API security (session token, Origin), upload limits, solver logic"],
-        [("verify_engagement_ui_playwright.py",), "The whole demo in a real browser: batch upload, overview, viewer, review, graph, report, optional live AI"],
-        [("verify_gui · verify_analysis (Playwright)",), "Analyzer, dashboard, graph and reports pages end to end"],
-    ], 0.6, 1.45, 12.13, col_w=[4.3, 7.83], size=11.5, row_h=0.55)
-    rect(s, 0.6, 5.55, 12.13, 1.25, fill=TEAL_SOFT, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.08)
-    text_box(s, 0.85, 5.62, 11.7, 1.1,
-             "Grounding rule enforced in tests: every evidence snippet must be a substring of the exact line it cites "
-             "(or be [REDACTED]). A finding that points to a line that does not say what it claims fails the build.",
-             13.5, NAVY, anchor=MSO_ANCHOR.MIDDLE)
+    # 18 — Week 4 · 2: report & SOP
+    s = d.slide("Verified-only reporting & the reusable SOP", "Week 4 · Reporting & QA (2 of 2)")
+    picture(s, SHOTS / "report-cover.png", 0.6, 1.45, 3.4, 4.8)
+    picture(s, SHOTS / "report-detail.png", 4.2, 1.45, 3.4, 4.8)
+    text_box(s, 0.6, 6.35, 7.0, 0.5, "Real export from the workbench: cover and a finding page (PDF + DOCX + Markdown).", 11, MUTED)
+    bullets(s, [
+        ("Human sign-off:", "V = Verified · E = Needs Edit · H = Hallucination; only Verified findings are exported."),
+        ("Readable report:", "cover, plain-language summary, 'fix these first', scope, method, one card per finding with evidence, impact and fix."),
+        ("CVSS 3.1:", "computed on the server from the vector, so score and severity always agree."),
+        ("Reusable SOP:", "SOP-VAPT-AI-01 (PDF/DOCX) — the same workflow, step by step, for the next engagement."),
+    ], 7.9, 1.5, 4.85, 5.4, size=12.5, gap=10)
 
-    # 14 — Demo plan
-    s = d.slide("Live demo plan (about 15 minutes)", "docs/INSTRUCTOR-WALKTHROUGH.md")
-    plan = [("1 min", "Intro", "Offline, passive, two stages, human sign-off."),
-            ("0.5", "Create engagement", "ACME Corp — Q4 assessment on a fresh demo database."),
-            ("2", "Drop 7 files", "AI off. Watch the stepper; three hardened files score 0."),
-            ("1.5", "Overview", "Exposure index, charts, open the top risk."),
-            ("1", "Show in artifact", "Original file, cited line highlighted."),
-            ("3", "APK deep dive", "SQLi in SearchActivity, [REDACTED] secret, manifest issues; DIVA if asked."),
-            ("1.5", "Nmap", "Critical banner and Redis; why 80/443 alone is not High."),
-            ("2", "Attack paths", "6-hop path and the three deliberate non-findings."),
-            ("2", "Live AI", "05-fetch-preview-ssrf.http, Top 3: streamed, accepted, guard."),
-            ("1.5", "Review + report", "V/E/H, CVSS edit, verify confirmed, build PDF.")]
-    table(s, ["Time", "Step", "What to show"], [[t, (h,), w] for t, h, w in plan],
-          0.6, 1.4, 12.13, col_w=[1.0, 2.6, 8.53], size=11.5, row_h=0.49)
-
-    # 15 — Lessons & limits
-    s = d.slide("Lessons, honest limits and deliverables", "Wrap-up")
-    text_box(s, 0.6, 1.4, 3.9, 0.4, "Lessons", 16, TEAL, True)
-    bullets(s, [
-        "Small local models are useful when they only phrase facts that rules already proved.",
-        "A guard that rejects whole fields beats trying to fix model output.",
-        "Hardened twins are the cheapest way to prove precision.",
-    ], 0.6, 1.85, 3.9, 4.9, size=12.5, gap=10)
-    text_box(s, 4.75, 1.4, 3.9, 0.4, "Honest limits", 16, AMBER, True)
-    bullets(s, [
-        "Static and passive only: no dynamic APK analysis; native .so libraries are listed, not analysed.",
-        "Rule coverage is finite: an issue without a rule is not reported.",
-        "Demo files are synthetic training fixtures (DIVA is the real third-party APK).",
-        "Dashboard model scores are historical (Weeks 1–4), not current accuracy.",
-    ], 4.75, 1.85, 3.9, 4.9, size=12.5, gap=10)
-    text_box(s, 8.9, 1.4, 3.85, 0.4, "Deliverables", 16, NAVY, True)
-    bullets(s, [
-        "AegisVAPT workbench v1.3 (python run_gui.py, --demo)",
-        "Demo pack with answer key",
-        "Instructor walkthrough (Arabic)",
-        "VAPT report (PDF / DOCX) and reusable SOP",
-        "Master documentation PDF",
-        "This deck",
-    ], 8.9, 1.85, 3.85, 4.9, size=12.5, gap=10)
+    # 19 — Conclusion
+    s = d.slide("Conclusion", "Wrap-up")
+    steps_c = ["Local evidence", "Stage 1 rules", "Guarded local AI", "Human validation", "Verified report"]
+    for i, h in enumerate(steps_c):
+        x = 0.6 + i * 2.48
+        rect(s, x, 1.45, 2.2, 0.7, fill=TEAL if i in (0, 4) else TEAL_SOFT, line=TEAL, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.2)
+        text_box(s, x, 1.47, 2.2, 0.66, h, 13, WHITE if i in (0, 4) else NAVY, True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        if i < 4:
+            arrow(s, x + 2.22, 1.8, x + 2.46, 1.8)
+    text_box(s, 0.6, 2.5, 3.9, 0.4, "What we learned", 16, TEAL, True)
+    bullets(s, ["3B local models are useful when they only phrase facts that rules already proved.",
+                "A guard that rejects whole fields beats fixing model output.",
+                "Hardened twins are the cheapest proof of precision."], 0.6, 2.95, 3.9, 3.9, size=12.5, gap=10)
+    text_box(s, 4.75, 2.5, 3.9, 0.4, "Honest limits", 16, AMBER, True)
+    bullets(s, ["Passive analysis of collected evidence — the tool itself does not scan targets.",
+                "Our lab recon targeted 127.0.0.1, so it shows few, low-severity issues.",
+                "LAB.LOCAL / ACME graphs are training fixtures; Frida was validated statically."], 4.75, 2.95, 3.9, 3.9, size=12.5, gap=10)
+    text_box(s, 8.9, 2.5, 3.85, 0.4, "Deliverables", 16, NAVY, True)
+    bullets(s, ["Weeks 1–4 analyses, validation log & hallucination check",
+                "AI draft + human-edited VAPT report, reusable SOP",
+                "AegisVAPT workbench v1.3 + demo pack + tests",
+                "This presentation & live demo"], 8.9, 2.95, 3.85, 3.9, size=12.5, gap=10)
 
     # 16 — Close
     s = d.slide()
@@ -472,6 +568,7 @@ def build(out: Path) -> None:
     picture(s, ASSETS / "logo-depi.png", 3.95, 5.65, 1.3, 1.05, border=False)
     picture(s, ASSETS / "logo-mcit-official.png", 5.6, 5.72, 3.8, 0.92, border=False)
 
+    add_motion(d.prs)
     out.parent.mkdir(parents=True, exist_ok=True)
     d.prs.save(str(out))
     print(f"OK PPTX -> {out} ({len(d.prs.slides)} slides)")

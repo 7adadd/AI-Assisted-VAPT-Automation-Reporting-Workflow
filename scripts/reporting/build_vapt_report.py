@@ -109,7 +109,7 @@ def build_pdf(md_path: Path, pdf_out: Path, title: str, subtitle: str, doc_type:
 <div class="cover">
   <div class="band">
     <img class="d" src="{assets_uri}/logo-depi.png" alt="DEPI"/>
-    <img class="m" src="{assets_uri}/logo-mcit.png" alt="MCIT"/>
+    <img class="m" src="{assets_uri}/logo-mcit-official.png" alt="MCIT"/>
   </div>
   <div class="cover-body">
     <div class="eyebrow">DEPI Graduation Program &nbsp;&middot;&nbsp; Project 5</div>
