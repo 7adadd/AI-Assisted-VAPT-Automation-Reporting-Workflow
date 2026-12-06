@@ -172,7 +172,7 @@ The same FastAPI app serves local mode on `127.0.0.1:8000` and OpenRouter demo m
 
 The old PortSwigger URL import and Port Solver remain disabled in both web modes.
 
-## Ethics & Legal Notice
+## Ethics & Legal Notices
 
 This project is an **educational deliverable** for the DEPI graduation program.
 All testing is performed **only** against self-owned, isolated lab machines
