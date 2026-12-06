@@ -1,4 +1,3 @@
-# Complete Deep-Dive Technical Guide: The Web Application VAPT Module (AegisVAPT)
 
 > **Scope of this Document:** Everything about the **Web (`http`) track** in the **AI-Assisted VAPT Automation & Reporting Workflow (DEPI Project 5 — AegisVAPT v1.3)** — how it is designed and implemented at the code level, how every parser, regex rule, CVSS calculation, AI enrichment guard, prompt template, live DVWA automation script, PortSwigger solver, API endpoint, database table, and automated test works.
 
