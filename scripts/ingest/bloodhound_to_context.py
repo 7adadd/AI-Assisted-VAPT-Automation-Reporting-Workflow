@@ -199,7 +199,7 @@ def _is_highvalue(node):
     )
 
 
-def _normalize(raw, filename, source):
+def _normalize(raw, filename, source, source_map=None):
     warnings = []
     nodes = []
     edges = []
@@ -231,19 +231,21 @@ def _normalize(raw, filename, source):
                     sid_names[str(sid)] = str(name)
 
     def cite(item, output, fields=()):
-        line = source.objects.get(id(item))
-        span = source.spans.get(id(item))
+        item_source, item_filename = (source_map or {}).get(id(item), (source, filename))
+        item_lines = item_source.text.splitlines()
+        line = item_source.objects.get(id(item))
+        span = item_source.spans.get(id(item))
         if span:
             # On pretty-printed exports, use a real field line instead of a
             # bare opening brace; retain the original line number and text.
-            fragment = source.text[span[0]:span[1]]
+            fragment = item_source.text[span[0]:span[1]]
             for field in fields:
                 match = re.search(re.escape(json.dumps(field)) + r"\s*:", fragment, re.I)
                 if match:
-                    line = source.line(span[0] + match.start())
+                    line = item_source.line(span[0] + match.start())
                     break
-        if line and line <= len(lines):
-            citations[id(output)] = {"file": filename, "line": line, "snippet": _safe_snippet(lines[line - 1])}
+        if line and line <= len(item_lines):
+            citations[id(output)] = {"file": item_filename, "line": line, "snippet": _safe_snippet(item_lines[line - 1])}
         else:
             warnings.append("Original source line unavailable for a graph item; no citation emitted")
 
@@ -533,11 +535,59 @@ def _hop_text(edge):
     return template.format(s=edge["source"], t=edge["target"])
 
 
-def analyze_bloodhound(raw_text: str, filename: str) -> dict:
+def _parse_bloodhound_bundle(files: dict[str, str]):
+    """Combine collector files while retaining each object's original file and line."""
+    combined: dict = {}
+    source_map = {}
+    fallback = None
+
+    def register(value, source, name):
+        if isinstance(value, dict):
+            source_map[id(value)] = (source, name)
+            for child in value.values():
+                register(child, source, name)
+        elif isinstance(value, list):
+            for child in value:
+                register(child, source, name)
+
+    for name, text in files.items():
+        if not name.lower().endswith(".json"):
+            continue
+        source = _SourceJSON(text)
+        raw = source.parse()
+        register(raw, source, name)
+        fallback = fallback or (source, name)
+        meta = raw.get("meta", {}) if isinstance(raw, dict) else {}
+        kind = _kind(_get(meta, "type")) or _kind(Path(name).stem.split("_")[-1])
+        if isinstance(raw, dict) and isinstance(raw.get("data"), list) and kind:
+            combined.setdefault(kind + "s", []).extend(raw["data"])
+        elif isinstance(raw, list) and kind:
+            combined.setdefault(kind + "s", []).extend(raw)
+        elif isinstance(raw, dict):
+            for singular in ("user", "computer", "group", "domain"):
+                values = _get(raw, singular + "s", default=[])
+                if isinstance(values, list):
+                    combined.setdefault(singular + "s", []).extend(values)
+            for key in ("nodes", "edges"):
+                values = raw.get(key)
+                if isinstance(values, list):
+                    combined.setdefault(key, []).extend(values)
+            if raw.get("domain"):
+                combined["domain"] = raw["domain"]
+    if fallback is None:
+        raise ValueError("BloodHound bundle contains no JSON source files")
+    return combined, fallback[0], fallback[1], source_map
+
+
+def analyze_bloodhound(raw_text: str, filename: str, files: dict[str, str] | None = None) -> dict:
     """Analyze only source-declared graph facts; never contact AD or execute tools."""
-    source = _SourceJSON(raw_text)
-    raw = source.parse()
-    data, citations, warnings = _normalize(raw, filename, source)
+    if files:
+        raw, source, source_name, source_map = _parse_bloodhound_bundle(files)
+        data, citations, warnings = _normalize(raw, source_name, source, source_map)
+    else:
+        source = _SourceJSON(raw_text)
+        raw = source.parse()
+        data, citations, warnings = _normalize(raw, filename, source)
     gt = compute_ground_truth(data)
     nodes = {n["id"]: n for n in data["nodes"]}
     edges = data["edges"]

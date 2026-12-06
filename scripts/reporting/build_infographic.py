@@ -57,7 +57,7 @@ def html() -> str:
              ("Week 3", "Web & Mobile", "Burp explain · safe payloads · DVWA PoCs · DIVA · Frida"),
              ("Week 4", "Reporting & QA", "AI draft vs human · CVSS · hallucination check · SOP")]
     wk = "".join(f'<div class="wk"><div class="dot"></div><b>{w}</b><i>{t}</i><span>{d}</span></div>' for w, t, d in weeks)
-    outcomes = ["AegisVAPT workbench", "Verified VAPT report", "AI draft vs human-edited diff", "Hallucination audit",
+    outcomes = ["CYVEX workbench", "Verified VAPT report", "AI draft vs human-edited diff", "Hallucination audit",
                 "Reusable SOP", "Validated PoCs", "Prompt library", "Automated tests"]
     oc = "".join(f'<span class="oc">{icon("check", "#15803d")}{o}</span>' for o in outcomes)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -117,8 +117,8 @@ header {{ display: flex; align-items: center; justify-content: space-between; he
   <div style="display:flex;align-items:center"><div class="track"><small>Track</small><b>Vulnerability Analyst / Penetration Tester</b>
     <span>Team 2 &nbsp;|&nbsp; CAI5_ISS3_S3 &nbsp;·&nbsp; Project 5</span></div><img class="mcit" src="{a}/logo-mcit-official.png"></div>
 </header>
-<div class="hero"><img src="{a}/logo-aegisvapt.png"><div>
-  <h1>AegisVAPT — <em>AI-Assisted VAPT Automation &amp; Reporting Workflow</em></h1>
+<div class="hero"><img src="{a}/logo-cyvex.png"><div>
+  <h1>CYVEX — <em>AI-Assisted VAPT Automation &amp; Reporting Workflow</em></h1>
   <p>Offline evidence review: rules find the facts with file:line proof, a local LLM explains them, a human signs off.</p></div>
   <div class="stats"><div class="st"><b>4</b><span>weeks</span></div><div class="st"><b>24</b><span>prompts</span></div>
   <div class="st"><b>2</b><span>local LLMs</span></div><div class="st"><b>0</b><span>cloud calls</span></div></div></div>
@@ -137,7 +137,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     page_html = OUT / "_infographic.html"
     page_html.write_text(html(), encoding="utf-8")
-    png = OUT / "AegisVAPT-Infographic.png"
+    png = OUT / "CYVEX-Infographic.png"
     with sync_playwright() as p:
         b = p.chromium.launch()
         pg = b.new_page(viewport={"width": 2560, "height": 1440})
@@ -149,7 +149,7 @@ def main() -> int:
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_picture(str(png), 0, 0, prs.slide_width, prs.slide_height)
-    prs.save(str(OUT / "AegisVAPT-Infographic.pptx"))
+    prs.save(str(OUT / "CYVEX-Infographic.pptx"))
     print(f"OK {png} (content height {overflow}px of 1440)")
     return 0
 

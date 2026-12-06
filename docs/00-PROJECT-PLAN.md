@@ -2,7 +2,7 @@
 ## AI-Assisted VAPT Automation & Reporting Workflow (DEPI — Project 5)
 
 > **Status:** ACTIVE · **Owner:** [@7adadd](https://github.com/7adadd) · **Duration:** 4 weeks official / **12-day fast track available**
-> **Last updated:** 2026-11-27
+> **Last updated:** 2026-12-05 (v1.5 Active Mode documented)
 
 ---
 
@@ -24,6 +24,7 @@ Build a **repeatable, privacy-first workflow** where locally-hosted LLMs assist 
 - ❌ No autonomous exploitation. AI suggests; the human decides and executes.
 - ❌ No cloud LLM APIs with test data. Local models only.
 - ❌ No testing of systems we don't own or aren't authorized for.
+- ❌ No Active Mode run without a saved per-engagement scope, a recorded platform and explicit authorization; no arbitrary shell input.
 - ❌ Not building a product — building a **workflow + SOP** that is reusable.
 
 ---
@@ -49,6 +50,9 @@ Build a **repeatable, privacy-first workflow** where locally-hosted LLMs assist 
 
 ```
 +------------------------------------------------------------+
+|  L0  COLLECTION (optional, explicitly authorized)          |
+|      Scope Guard -> fixed WSL argv -> tool output files    |
++------------------------------------------------------------+
 |  L5  REPORTING PIPELINE                                    |
 |      Markdown findings -> pandoc -> DOCX/PDF, CVSS 3.1     |
 +------------------------------------------------------------+
@@ -67,7 +71,7 @@ Build a **repeatable, privacy-first workflow** where locally-hosted LLMs assist 
 +------------------------------------------------------------+
 ```
 
-**Data flow:** Tool output (L2 ingest) → filled prompt template (L3) → local model (L1) → AI output → validation gate (L4) → either *"validated finding"* feeding L5, or *"rejected/hallucinated"* logged and re-prompted.
+**Data flow:** Authorized collection (optional L0: Scope Guard → fixed WSL tool vectors) or a saved artifact → tool output (L2 ingest) → filled prompt template (L3) → local model (L1) → AI output → validation gate (L4) → either *"validated finding"* feeding L5, or *"rejected/hallucinated"* logged and re-prompted. Active and imported files enter at L2 and never bypass the validation gate.
 
 ---
 
@@ -103,8 +107,9 @@ Measured on RTX 3050 Ti: prompt eval **625 tok/s**, generation **31.5 tok/s** �
 |---|---|
 | AI runtime | **Ollama** (primary, CLI + localhost:11434 API), **LM Studio** (GUI + OpenAI-compatible server :1234), **GPT4All** (GUI, LocalDocs) |
 | Models | `qwen2.5:3b` (primary, measured) + `llama3.2:3b` (fast/cross-check) — larger variants (`qwen2.5:7b`, `deepseek-coder:6.7b`) were considered but not pulled (VRAM/disk budget) |
-| Recon/AD | Nmap, enum4linux-ng, smbclient, ldapdomaindump (inside kali WSL), **BloodHound + Neo4j (Windows) + bloodhound-python collector** |
-| Web | **Burp Suite Community** (Windows), DVWA (apache2 + php + mariadb inside kali WSL), Juice Shop optional |
+| Recon/AD | Nmap, enum4linux-ng, SMBMap, smbclient, ldapdomaindump, Certipy, DNSRecon, **BloodHound + bloodhound-python (DCOnly)** |
+| Active Mode (v1.5) | WSL argument-vector runner (no shell strings): `subfinder`, `httpx-toolkit` (ProjectDiscovery, not Python httpx), `nmap -sV -sC`, `enum4linux` (TCP/445 only), `ffuf`, optional `sqlmap --level=1 --risk=1`, optional `nuclei` without interactsh; Scope Guard + command audit |
+| Web | **Burp Suite Community**, DVWA/loopback fixture; Active chain: WhatWeb, WAFW00F, Katana, Gospider (FQDN), ffuf, Arjun, Dalfox, sqlmap, Nikto, nuclei |
 | Mobile | jadx (Windows, static), **Frida + frida-tools**, DIVA / InsecureBankv2 — runtime tests on a **physical Android phone via USB** (no emulator — disk constraint); static-only fallback if no phone |
 | AD target | **Samba AD DC inside kali WSL** (replaces the Windows Server VM), intentionally-weak config (Kerberoastable SPN, AS-REP roastable user, writable ACLs) |
 | Reporting | Python 3.12, **pandoc** (+ reference.docx), markdown report template, cvss calculator cross-check |
@@ -183,18 +188,36 @@ See [`../README.md`](../README.md#repository-structure) — the skeleton already
 - [x] **Week 1:** AI lab setup guide · local model benchmarks (`llama3.2:3b` + `qwen2.5:3b` × 6 tasks) · 24-template prompt library (`prompts/`) · privacy/ethics checklist
 - [x] **Week 2:** AI-assisted AD & recon analysis (`deliverables/week2-ad-recon-analysis.md`) · 6 generated scripts (`scripts/generated/`) · validation notes (`evidence/validation-log.md`, Week 2 accuracy 50% verified / 25% partial / 25% hallucinated) · BloodHound ground truth
 - [x] **Week 3:** AI-assisted web/mobile findings (`deliverables/week3-web-mobile-analysis.md`) · 5 live DVWA PoCs with screenshots · `jadx` DIVA static code review · 2 Frida scripts syntax/signature-verified (not device-executed per the recorded scope note) · Week 3 accuracy 58.3% verified
-- [x] **Week 4:** Final AI-assisted VAPT report (`VAPT-Report-AI-Draft.pdf`) · human-edited report (`VAPT-Report-Human-Edited.pdf/.docx`) · hallucination check & diff (`week4-hallucination-check-and-diff.md`) · reusable SOP (`REUSABLE-VAPT-AI-SOP.pdf`) · presentation (`DEPI-Project5-Presentation-v2.pptx`) · infographic
+- [x] **Week 4:** Final AI-assisted VAPT report (`VAPT-Report-AI-Draft.pdf`) · human-edited report (`VAPT-Report-Human-Edited.pdf/.docx`) · hallucination check & diff (`week4-hallucination-check-and-diff.md`) · reusable SOP (`REUSABLE-VAPT-AI-SOP.pdf`) · presentation (`DEPI-Project5-Presentation-v1.5.pptx`) · infographic
 
-## 7b. Post-Plan Evolution — VAPT Studio & Agentic Port Solver (added after Week 4)
+## 7b. Post-Plan Evolution — VAPT Studio, Active Mode & Agentic Port Solver (added after Week 4)
 
 These additions extend the "workflow + SOP" deliverable into a running local tool. They are
 **not** part of the original program sheet, but were built as a live demonstration layer:
 
-- **VAPT Studio (localhost Web GUI)** — FastAPI app on `127.0.0.1:8000`: Analyzer (passive
-  request analysis), Port Solver, benchmarks Dashboard, AD attack-path graph, report export.
-  Hardened with an ephemeral session token + Origin/Host validation on all mutating endpoints,
-  request-size limits, and zero external network calls from the GUI itself.
-- **Agentic Port Solver** (`scripts/agentic_solver.py` + `scripts/port_solver.py` +
+- **VAPT Studio (localhost Web GUI)** — FastAPI app on `127.0.0.1:8000`: Analyzer (saved-artifact
+  analysis), Active Mode, benchmarks Dashboard, AD attack-path graph, report export.
+  Hardened with an ephemeral session token + Origin/Host validation on all mutating endpoints
+  and request-size limits. Local artifact analysis and local model inference make no external
+  call; Active Mode traffic is limited to the saved scope and fully audited.
+- **Active Mode (v1.5)** — an opt-in collection path per engagement. A required platform/lab
+  value and explicit authorization confirmation are saved together with a fail-closed scope
+  (exact IP, CIDR or hostname, optional `*.domain`). The Scope Guard re-validates every target
+  immediately before WSL execution. Tools run as fixed argument vectors through
+  `wsl.exe --exec` (never arbitrary shell) with per-tool timeouts. The Network profile uses
+  subfinder/httpx/nmap/enum4linux. The Web chain runs WhatWeb/WAFW00F, FQDN-scoped Katana or
+  Gospider, ffuf, bounded Arjun, Dalfox, sqlmap level 1/risk 1, Nikto and nuclei without blind
+  OOB/interactsh. Only safe non-credential parameters discovered by Arjun are forwarded.
+  The AD chain runs enum4linux-ng, SMBMap without write checks, ldapdomaindump, BloodHound
+  **DCOnly** with pinned DC/GC/nameserver, Certipy **-dc-only**, and standard DNSRecon. AD
+  passwords are per-run secrets redacted from output, audit and reports. Multi-file LDAP and
+  BloodHound bundles retain original file:line citations and feed the Attack paths graph.
+  Every command and import is written to an audit trail and reproduced in the report's Rules
+  of Engagement. Generated files enter the unchanged Stage 1 → optional local AI → Grounding
+  Guard → analyst review → verified-only report pipeline, and keep a separate `Active`
+  collection badge alongside `Deterministic` / `AI-Enriched`. Hexstrike or saved tool output
+  can be imported from a local file with no command execution and no MCP connection.
+- **Legacy Agentic Port Solver CLI** (its web routes remain disabled) (`scripts/agentic_solver.py` + `scripts/port_solver.py` +
   `scripts/safe_lab_http.py`) — an evidence-driven reasoning loop
   (Observe → LLM hypothesis → one bounded action → verify official PortSwigger solve signal →
   adapt), **not** a per-lab playbook. The model decides what to try; the tool executes
@@ -202,15 +225,23 @@ These additions extend the "workflow + SOP" deliverable into a running local too
   redacts secrets. Scope-pinned to `*.web-security-academy.net`, HTTPS-only, redirect- and
   userinfo-rejecting, request-count-capped, and POST/state-changing actions require explicit
   user consent in the GUI. `solved` is claimed **only** on PortSwigger's official indicator.
-- **12-challenge DVWA/PortSwigger passive suite** — deterministic offline captures evaluated
+- **12-challenge DVWA/PortSwigger capture-based suite** — deterministic saved captures evaluated
   through the Analyzer (`deliverables/challenge-evaluation-results.md`, 12/12 diagnosis).
-- **Offline-safe test suite** — 24 unit/API tests (no Ollama/network required) + opt-in live
-  integration tests + Playwright GUI smoke verification.
+- **Offline-safe test suite** — 128 deterministic unit/API tests (no Ollama/network required) plus
+  opt-in live integration tests and Playwright GUI checks. Active Mode adds
+  `tests/test_active_ingest.py` (27), `tests/test_active_mode.py` (11) and
+  `tests/test_active_web_ad.py` (11) for scope, fixed argv, Web/AD formats, credential redaction,
+  cross-file BloodHound paths, import and report audit. The UI check mocks only the scan stream.
+  `lab/active_web_lab.py` is a loopback-only XSS/SQLi fixture used for real Arjun→Dalfox and
+  sqlmap smoke verification.
 
 **Scope note (updated non-goal):** the original "no autonomous exploitation" non-goal applies to
 unowned targets. The Port Solver executes **consent-gated, scope-pinned, bounded requests only
 against the user's own PortSwigger training-lab instances** — the same actions a human analyst
-performs in the browser, with the human explicitly approving state-changing requests.
+performs in the browser, with the human explicitly approving state-changing requests. Active
+Mode similarly performs **non-destructive, fixed-tool collection only** against the saved scope
+of an authorized private lab or training platform (e.g. TryHackMe, Hack The Box); it does not
+claim autonomous exploitation, exfiltrate data, expand scope from discovery results, or accept arbitrary shell input.
 
 ---
 
@@ -249,6 +280,7 @@ For finishing "في أسرع وقت". Two parallel streams: **AI/tooling** (most
 | Frida/emulator version mismatch | Medium | Pin emulator image + `frida-server` version together; document exact versions |
 | Time slip | Medium | Fast-track has buffer day; deliverables are incremental commits |
 | Accidental real-data leak | Critical | gitignore evidence/reports; ethics checklist gate; local-only models |
+| Active Mode hitting an out-of-scope target | Critical | Required platform + explicit authorization; fail-closed Scope Guard before WSL; discovery cannot widen scope; full command audit in the report |
 
 ---
 

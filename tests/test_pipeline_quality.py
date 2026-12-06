@@ -96,7 +96,7 @@ class PipelineQualityTests(unittest.TestCase):
         self.assertNotIn("9999", json.dumps(result["extracted_facts"]))
         self.assertNotIn("9999", json.dumps(result["findings"]))
         self.assertTrue(any("discarded" in note for note in result["warnings"]))
-        self.assertIn("# Nmap passive assessment", result["markdown"])
+        self.assertIn("# Nmap evidence assessment", result["markdown"])
 
     def test_burp_xml_and_cookie_response_only(self):
         import base64

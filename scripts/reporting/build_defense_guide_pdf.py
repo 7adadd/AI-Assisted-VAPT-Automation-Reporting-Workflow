@@ -203,13 +203,13 @@ def build_pdf() -> None:
 
     depi_uri = (ASSETS / "logo-depi.png").as_uri()
     mcit_uri = (ASSETS / "logo-mcit.png").as_uri()
-    aegis_uri = (ASSETS / "logo-aegisvapt.png").as_uri()
+    aegis_uri = (ASSETS / "logo-cyvex.png").as_uri()
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <title>AegisVAPT — دليل الشرح والمناقشة الشامل</title>
+  <title>CYVEX — دليل الشرح والمناقشة الشامل</title>
   <style>{CSS}</style>
 </head>
 <body>
@@ -218,14 +218,14 @@ def build_pdf() -> None:
       <div class="cover-top">
         <div class="logos-left">
           <img class="depi" src="{depi_uri}" alt="DEPI" />
-          <img class="aegis" src="{aegis_uri}" alt="AegisVAPT" />
+          <img class="aegis" src="{aegis_uri}" alt="CYVEX" />
         </div>
         <img class="mcit" src="{mcit_uri}" alt="MCIT" />
       </div>
 
       <div class="cover-hero">
         <span class="eyebrow">DEPI Graduation Program &middot; Project 5</span>
-        <div class="cover-title">الدليل الشامل لشرح مشروع <b>AegisVAPT</b><br/>وورك فلو المناقشة مع المحاضر</div>
+        <div class="cover-title">الدليل الشامل لشرح مشروع <b>CYVEX</b><br/>وورك فلو المناقشة مع المحاضر</div>
         <div class="cover-sub">
           شرح مبسّط خطوة بخطوة لكل مراحل الأسابيع الأربعة، التطويرات الإضافية بعد الخطة،
           خطة العرض والتجربة الحيّة (Live Demo)، وبنك الإجابات النموذجية لأصعب أسئلة المناقشة.
@@ -236,7 +236,7 @@ def build_pdf() -> None:
           <ul>
             <li><b>الفصل 1 و 2:</b> فكرة المشروع، سبب استخدام موديلين محليين، ومعمارية الـ 5 طبقات.</li>
             <li><b>الفصل 3:</b> شرح تفصيلي مبسّط للأسابيع الأربعة (Recon/AD، Live DVWA/DIVA، التقارير والـ Diff).</li>
-            <li><b>الفصل 4:</b> كل التطويرات الزيادة (واجهة AegisVAPT، تحديات الـ 12 ثغرة، Port Solver، والـ 24 اختبار آلي).</li>
+            <li><b>الفصل 4:</b> كل التطويرات الزيادة (واجهة CYVEX، تحديات الـ 12 ثغرة، Port Solver، والـ 24 اختبار آلي).</li>
             <li><b>الفصل 5 و 6:</b> ورك فلو المناقشة الـ 15 شريحة + سكريبت الـ Live Demo + 12 سؤالًا وجوابًا للمناقشة.</li>
           </ul>
         </div>
@@ -245,7 +245,7 @@ def build_pdf() -> None:
 
     <div class="cover-foot">
       <span>إعداد: محمد رضا الحداد (<span dir="ltr">@7adadd</span>)</span>
-      <span dir="ltr">AegisVAPT v1.0 &middot; 2026-11-27</span>
+      <span dir="ltr">CYVEX v1.0 &middot; 2026-11-27</span>
     </div>
   </div>
 
@@ -272,7 +272,7 @@ def build_pdf() -> None:
             footer_template=(
                 "<div style='width:100%;font-size:8px;color:#64748b;padding:0 16mm;"
                 "display:flex;justify-content:space-between;font-family:Segoe UI,sans-serif;'>"
-                "<span>AegisVAPT &mdash; DEPI Project 5 Defense &amp; Walkthrough Guide</span>"
+                "<span>CYVEX &mdash; DEPI Project 5 Defense &amp; Walkthrough Guide</span>"
                 "<span><span class='pageNumber'></span> / <span class='totalPages'></span></span>"
                 "</div>"
             ),

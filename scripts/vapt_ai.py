@@ -227,7 +227,7 @@ def synthesize_facts(model: str, facts: Dict) -> Dict:
         "a findings array. For each item use an existing finding_candidates.id and "
         "optionally impact, remediation, cwe_or_owasp. Do not create findings, "
         "identifiers, ports, entities, file names, lines, evidence or severity. "
-        "Never claim exploitation from passive data. No other keys."
+        "Never claim exploitation beyond the cited evidence. No other keys."
     )
     schema = {"type": "object", "properties": {
         "findings": {"type": "array", "items": {"type": "object", "properties": {
@@ -250,7 +250,7 @@ def call_openrouter(model: str, prompt_facts: Dict, timeout: int = 90) -> Dict:
         "Return only a JSON object with findings. Each finding must reference an existing "
         "finding_candidates.id. Optional fields: impact, remediation, cwe_or_owasp. "
         "Do not add findings, ports, users, file names, evidence, or severity. "
-        "This is passive triage, not proof of exploitation."
+        "This is evidence triage and still requires analyst validation."
     )
     schema = {"type": "object", "properties": {"findings": {"type": "array", "items": {
         "type": "object", "properties": {"id": {"type": "string"}, "impact": {"type": "string"},

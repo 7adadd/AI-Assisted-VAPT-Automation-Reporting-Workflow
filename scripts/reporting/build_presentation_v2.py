@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the updated (v1.3) DEPI Project 5 defense deck.
+"""Build the updated (v1.5) DEPI Project 5 defense deck.
 
 The original deck (deliverables/DEPI-Project5-Presentation.pptx, built by build_presentation.py) is kept
-as a historical deliverable. This deck covers the current workbench: engagements, the two-stage pipeline with
-the grounding guard, the native APK reader, the demo pack answer key and the v1.3 UI.
+as a historical deliverable. This deck covers the current workbench: engagements, scope-guarded Active Mode,
+the two-stage pipeline with the grounding guard, the native APK reader, the demo pack answer key and the v1.5 UI.
 
-    python scripts/reporting/build_presentation_v2.py [--out deliverables/DEPI-Project5-Presentation-v2.pptx]
+    python scripts/reporting/build_presentation_v2.py [--out deliverables/DEPI-Project5-Presentation-v1.5.pptx]
 """
 from __future__ import annotations
 
@@ -184,7 +184,7 @@ class Deck:
         if title is None:
             return s
         rect(s, 0, 0, SLIDE_W, 0.1, fill=TEAL)
-        logo = ASSETS / "logo-aegisvapt.png"
+        logo = ASSETS / "logo-cyvex.png"
         if logo.exists():
             s.shapes.add_picture(str(logo), Inches(12.32), Inches(0.28), height=Inches(0.62))
         if eyebrow:
@@ -192,7 +192,7 @@ class Deck:
         text_box(s, 0.6, 0.55, 11.5, 0.6, title, 26, NAVY, True)
         # footer
         s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(0.6), Inches(7.02), Inches(12.73), Inches(7.02)).line.color.rgb = LINE
-        text_box(s, 0.6, 7.07, 8, 0.3, "AegisVAPT  ·  DEPI Graduation Project 5  ·  Offline evidence review workbench", 9.5, MUTED)
+        text_box(s, 0.6, 7.07, 8, 0.3, "CYVEX  ·  DEPI Graduation Project 5  ·  Offline evidence review workbench", 9.5, MUTED)
         text_box(s, 11.73, 7.07, 1.0, 0.3, str(self.n), 9.5, MUTED, align=PP_ALIGN.RIGHT)
         return s
 
@@ -250,28 +250,28 @@ def build(out: Path) -> None:
     rect(s, 0.32, 0, 0.08, SLIDE_H, fill=TEAL)
     picture(s, ASSETS / "logo-depi.png", 0.95, 0.5, 1.6, 1.4, border=False)
     picture(s, ASSETS / "logo-mcit-official.png", 9.6, 0.62, 3.2, 1.15, border=False)
-    picture(s, ASSETS / "logo-aegisvapt.png", 0.95, 2.55, 1.25, 1.25, border=False)
-    text_box(s, 2.4, 2.55, 10, 0.75, "AegisVAPT", 44, NAVY, True)
+    picture(s, ASSETS / "logo-cyvex.png", 0.95, 2.55, 1.25, 1.25, border=False)
+    text_box(s, 2.4, 2.55, 10, 0.75, "CYVEX", 44, NAVY, True)
     text_box(s, 2.4, 3.3, 10.2, 0.55, "AI-Assisted VAPT Automation & Reporting Workflow", 22, TEAL, True)
     text_box(s, 0.95, 4.25, 11.6, 0.9,
-             "An offline evidence-review workbench: deterministic findings with file:line proof, local-LLM "
-             "enrichment behind a grounding guard, and reports built only from analyst-verified findings.",
+             "A local-first VAPT workbench: authorized active collection behind a Scope Guard, deterministic "
+             "file:line findings, local-LLM enrichment behind a Grounding Guard, and analyst-verified reports.",
              16, INK)
     rect(s, 0.95, 5.45, 1.6, 0.06, fill=TEAL)
     text_box(s, 0.95, 5.65, 11, 0.4, "Team 2  |  CAI5_ISS3_S3", 16, NAVY, True)
     text_box(s, 0.95, 6.05, 11, 0.4, "DEPI Graduation Program  ·  Project 5  ·  December 2026", 13, MUTED)
 
     # 2 — Problem & principles
-    s = d.slide("Problem & design principles", "Why AegisVAPT")
+    s = d.slide("Problem & design principles", "Why CYVEX")
     bullets(s, [
         ("Slow triage:", "analysts spend a large share of an engagement parsing scan output and re-writing the same findings."),
         ("Cloud LLMs leak:", "client evidence cannot leave the machine, and air-gapped labs have no cloud at all."),
         ("Unchecked LLMs invent:", "fake CVEs, ports that were never open, BloodHound edges that do not exist, inflated CVSS."),
         ("Our answer:", "rules find the facts, a local model only improves the wording, a guard rejects anything not in the evidence, and a human signs off."),
     ], 0.6, 1.45, 6.3, 5.3, size=15, gap=12)
-    cards = [("100% offline", "Server on 127.0.0.1:8000, model on local Ollama. No external calls."),
-             ("Passive only", "Reads evidence already collected. No scanning, no exploitation, no code executed."),
-             ("Evidence before AI", "Stage 1 findings are saved with file:line before any model call."),
+    cards = [("Local-first AI", "Server on 127.0.0.1:8000 and model on local Ollama; target traffic is separately scoped."),
+             ("Two guards", "Scope Guard constrains tools to authorized targets; Grounding Guard constrains AI to evidence."),
+             ("Web + AD chains", "Katana/Arjun → Dalfox/sqlmap; DCOnly BloodHound, LDAP, SMB and Certipy — all scope-pinned."),
              ("Human decides", "Only Verified findings reach the report; hallucinations go to the appendix.")]
     for i, (h, t) in enumerate(cards):
         x, y = 7.25 + (i % 2) * 2.85, 1.5 + (i // 2) * 2.55
@@ -281,7 +281,7 @@ def build(out: Path) -> None:
 
     # 3 — Architecture
     s = d.slide("How a piece of evidence becomes a report finding", "Architecture")
-    steps = [("Evidence", "APK · Nmap XML/-oN · BloodHound JSON · HTTP · Burp · source .zip"),
+    steps = [("Evidence", "Web: Katana/Arjun/Dalfox/sqlmap · AD: LDAP/BloodHound/Certipy · APK/HTTP/Burp"),
              ("Parse", "AXML + DEX reader, XML/JSON parsers, type auto-detected"),
              ("Stage 1 rules", "Deterministic, every finding cites file:line"),
              ("Saved", "SQLite engagement, before any model call"),
@@ -481,7 +481,7 @@ def build(out: Path) -> None:
     bullets(s, [
         ("Live in the workbench:", "qwen2.5:3b streams improved impact and remediation text into the page."),
         ("Grounding guard:", "any port, host, line, file or CVE the model mentions that is not in Stage 1 facts rejects the field."),
-        ("Challenge suite:", "6 DVWA + 6 PortSwigger captures (SQLi, XSS, CMDi, LFI, CSRF, SSRF, XXE, SSTI, IDOR, JWT) — passive triage."),
+        ("Challenge suite:", "6 DVWA + 6 PortSwigger captures (SQLi, XSS, CMDi, LFI, CSRF, SSRF, XXE, SSTI, IDOR, JWT) — capture-based triage."),
         ("Fail-safe:", "rule findings are saved before the model runs; losing Ollama loses nothing."),
     ], 8.5, 1.5, 4.25, 5.4, size=12.5, gap=10)
 
@@ -546,20 +546,20 @@ def build(out: Path) -> None:
                 "A guard that rejects whole fields beats fixing model output.",
                 "Hardened twins are the cheapest proof of precision."], 0.6, 2.95, 3.9, 3.9, size=12.5, gap=10)
     text_box(s, 4.75, 2.5, 3.9, 0.4, "Honest limits", 16, AMBER, True)
-    bullets(s, ["Passive analysis of collected evidence — the tool itself does not scan targets.",
+    bullets(s, ["Active execution is limited to explicitly authorized scope; findings still require human validation.",
                 "Our lab recon targeted 127.0.0.1, so it shows few, low-severity issues.",
                 "LAB.LOCAL / ACME graphs are training fixtures; Frida was validated statically."], 4.75, 2.95, 3.9, 3.9, size=12.5, gap=10)
     text_box(s, 8.9, 2.5, 3.85, 0.4, "Deliverables", 16, NAVY, True)
     bullets(s, ["Weeks 1–4 analyses, validation log & hallucination check",
                 "AI draft + human-edited VAPT report, reusable SOP",
-                "AegisVAPT workbench v1.3 + demo pack + tests",
+                "CYVEX workbench v1.5 + demo pack + tests",
                 "This presentation & live demo"], 8.9, 2.95, 3.85, 3.9, size=12.5, gap=10)
 
     # 16 — Close
     s = d.slide()
     rect(s, 0, 0, SLIDE_W, SLIDE_H, fill=NAVY)
     rect(s, 0, SLIDE_H - 0.12, SLIDE_W, 0.12, fill=TEAL)
-    picture(s, ASSETS / "logo-aegisvapt.png", 5.92, 1.25, 1.5, 1.5, border=False)
+    picture(s, ASSETS / "logo-cyvex.png", 5.92, 1.25, 1.5, 1.5, border=False)
     text_box(s, 0.6, 3.0, 12.13, 0.9, "Thank you", 44, WHITE, True, align=PP_ALIGN.CENTER)
     text_box(s, 0.6, 3.9, 12.13, 0.5, "Questions & live demo", 20, RGBColor(0x5E, 0xEA, 0xD4), align=PP_ALIGN.CENTER)
     text_box(s, 0.6, 4.6, 12.13, 0.5, "http://127.0.0.1:8000  ·  python run_gui.py --demo", 14,
@@ -576,7 +576,7 @@ def build(out: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "deliverables" / "DEPI-Project5-Presentation-v2.pptx"))
+    ap.add_argument("--out", default=str(ROOT / "deliverables" / "DEPI-Project5-Presentation-v1.5.pptx"))
     build(Path(ap.parse_args().out))
     return 0
 

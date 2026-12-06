@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <!--VAPT_SESSION_TOKEN-->
-  <title>AegisVAPT — Evidence Review Workbench (DEPI Project 5)</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232dd4bf'/%3E%3Cstop offset='1' stop-color='%230a7367'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%230c1a2c'/%3E%3Cpath d='M32 9 13 17v15c0 12.2 8 22.8 19 26.5 11-3.7 19-14.3 19-26.5V17L32 9z' fill='url(%23g)'/%3E%3Cpath d='M32 14.5 18 20.5v11.3c0 9.1 5.8 17 14 20 8.2-3 14-10.9 14-20V20.5L32 14.5z' fill='%230c1a2c' fill-opacity='.82'/%3E%3Cpath d='m25.5 32.5 4.8 4.8 9.2-9.8' fill='none' stroke='%235eead4' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <title>CYVEX — Evidence Review Workbench (DEPI Project 5)</title>
+  <link rel="icon" type="image/svg+xml" href="/static/cyvex-mark.svg" />
   <script>
     /* Apply the saved theme before first paint to avoid a flash. */
     (function () {
@@ -17,10 +17,10 @@
       } catch (e) { document.documentElement.dataset.theme = 'light'; }
     })();
   </script>
-  <link rel="stylesheet" href="/static/styles.css?v=1.3.5" />
+  <link rel="stylesheet" href="/static/styles.css?v=1.5.1" />
   <script src="/static/vendor/chart.umd.min.js" defer></script>
   <script src="/static/vendor/cytoscape.min.js" defer></script>
-  <script src="/static/app.js?v=1.3.5" defer></script>
+  <script src="/static/app.js?v=1.5.1" defer></script>
 </head>
 <body>
 
@@ -70,30 +70,12 @@
     <div class="brand">
       <div class="brand-row">
         <div class="mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="aegisShell" x1="10" y1="8" x2="54" y2="58" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#2dd4bf"/>
-                <stop offset="55%" stop-color="#0d9488"/>
-                <stop offset="100%" stop-color="#0b5550"/>
-              </linearGradient>
-              <linearGradient id="aegisCore" x1="32" y1="13" x2="32" y2="52" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#132a46"/>
-                <stop offset="100%" stop-color="#081424"/>
-              </linearGradient>
-            </defs>
-            <path d="M32 6 11 14.8v16.4c0 13.4 8.8 25 21 29 12.2-4 21-15.6 21-29V14.8L32 6z" fill="url(#aegisShell)"/>
-            <path d="M32 11.2 15.8 18v13c0 10.6 6.9 19.8 16.2 23.2 9.3-3.4 16.2-12.6 16.2-23.2V18L32 11.2z" fill="url(#aegisCore)" stroke="#5eead4" stroke-opacity=".35" stroke-width="1"/>
-            <path d="M22 25h6l4-5 4 5h6" stroke="#2dd4bf" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="22" cy="25" r="1.8" fill="#5eead4" fill-opacity=".75"/>
-            <circle cx="42" cy="25" r="1.8" fill="#5eead4" fill-opacity=".75"/>
-            <path class="mark-check" d="m24.5 34.2 5.2 5.2 10.2-11" stroke="#5eead4" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <img src="/static/cyvex-mark.svg" width="64" height="64" alt="" />
         </div>
         <div class="brand-meta">
           <div class="brand-title-row">
-            <h1>AegisVAPT</h1>
-            <span class="ver-pill">v1.3</span>
+            <h1>CYVEX</h1>
+            <span class="ver-pill">v1.5</span>
           </div>
           <div class="sub">Evidence Review Workbench</div>
         </div>
@@ -362,7 +344,7 @@
     <!-- ---------- ENGAGEMENTS ---------- -->
     <section class="view" id="view-engagements" aria-labelledby="h-engagements">
       <div class="page-head">
-        <div><h2 id="h-engagements" tabindex="-1">Engagements</h2><p>Persistent, local engagements: Stage 1 deterministic findings are saved instantly, Stage 2 local-model enrichment streams in live, and only analyst-Verified findings reach the exported report.</p></div>
+        <div><h2 id="h-engagements" tabindex="-1">Engagements</h2><p>Persistent engagements with evidence-linked findings, optional scope-guarded active scans, local AI enrichment, human review, and verified-only reports.</p></div>
         <div class="page-tags"><span class="page-tag demo" id="eng-demo-pill" hidden><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Presentation workspace · fresh DB</span><span class="page-tag"><svg class="i" aria-hidden="true"><use href="#i-database"/></svg><span id="eng-db-label">SQLite &middot; local</span></span></div>
       </div>
 
@@ -403,6 +385,7 @@
                   <p class="muted eng-notes" id="eng-notes-view"></p>
                 </div>
                 <div class="eng-head-actions">
+                  <button type="button" class="btn sm" id="eng-quick-scan"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Open Active Mode</button>
                   <button type="button" class="btn sm primary" id="eng-quick-add"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
                   <button type="button" class="btn sm bad" id="eng-delete"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
                 </div>
@@ -414,6 +397,7 @@
             <div class="eng-tabs" role="tablist" aria-label="Engagement sections" id="eng-tabs">
               <button type="button" role="tab" class="eng-tab" id="tab-overview" data-eng-tab="overview" aria-controls="panel-overview" aria-selected="true"><svg class="i" aria-hidden="true"><use href="#i-pulse"/></svg>Overview</button>
               <button type="button" role="tab" class="eng-tab" id="tab-evidence" data-eng-tab="evidence" aria-controls="panel-evidence" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
+              <button type="button" role="tab" class="eng-tab" id="tab-active" data-eng-tab="active" aria-controls="panel-active" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Active Mode</button>
               <button type="button" role="tab" class="eng-tab" id="tab-findings" data-eng-tab="findings" aria-controls="panel-findings" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Findings <span class="count-pill" id="eng-tab-find">0</span></button>
               <button type="button" role="tab" class="eng-tab" id="tab-artifacts" data-eng-tab="artifacts" aria-controls="panel-artifacts" aria-selected="false" tabindex="-1"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Artifacts <span class="count-pill" id="eng-tab-art">0</span></button>
               <button type="button" role="tab" class="eng-tab" id="tab-graph" data-eng-tab="graph" aria-controls="panel-graph" aria-selected="false" tabindex="-1" hidden><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Attack paths</button>
@@ -426,8 +410,8 @@
               <div class="ov-empty card" id="ov-empty" hidden>
                 <div class="empty-state"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>
                   <p><b>No evidence yet.</b></p>
-                  <p class="muted">Drop an APK, Nmap scan, BloodHound export or HTTP capture to start. Stage 1 findings appear in milliseconds.</p>
-                  <button type="button" class="btn primary" data-goto-tab="evidence"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button>
+                  <p class="muted">Drop an artifact or configure an authorized Active Mode scope to start. Stage 1 findings appear with exact evidence citations.</p>
+                  <div class="actions"><button type="button" class="btn primary" data-goto-tab="evidence"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Add evidence</button><button type="button" class="btn" data-goto-tab="active"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg>Configure Active Mode</button></div>
                 </div>
               </div>
               <div class="ov-grid" id="ov-grid">
@@ -454,6 +438,7 @@
                   <div class="ov-pipeline">
                     <div><b id="ov-det">0</b><span>Deterministic</span></div>
                     <div><b id="ov-ai">0</b><span>AI-enriched</span></div>
+                    <div><b id="ov-active">0</b><span>Active</span></div>
                     <div><b id="ov-conf">0</b><span>Confirmed evidence</span></div>
                   </div>
                 </div>
@@ -482,10 +467,10 @@
                     <div class="eng-drop-icon"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg></div>
                     <b>Drop evidence files here</b>
                     <span>or <u>browse</u> · several files at once are queued</span>
-                    <small id="eng-drop-hint">Android <b>.apk</b> · Nmap <b>.xml / .nmap</b> · BloodHound <b>.json</b> · HTTP <b>.http / .txt</b> · Burp XML · enum4linux · source <b>.zip</b> · APK ≤ 40 MiB, others ≤ 2 MiB</small>
+                    <small id="eng-drop-hint">Android <b>.apk</b> · Nmap <b>.xml / .nmap</b> · BloodHound / active tools <b>.json / .jsonl</b> · HTTP <b>.http / .txt</b> · Burp XML · enum4linux · source <b>.zip</b> · APK ≤ 40 MiB, others ≤ 2 MiB</small>
                   </div>
                   <label for="eng-file" class="visually-hidden">Evidence files</label>
-                  <input type="file" id="eng-file" class="visually-hidden" multiple accept=".apk,.xml,.json,.http,.txt,.java,.kt,.nmap,.zip,.log" />
+                  <input type="file" id="eng-file" class="visually-hidden" multiple accept=".apk,.xml,.json,.jsonl,.http,.txt,.java,.kt,.nmap,.zip,.log" />
                   <ul class="eng-queue" id="eng-queue" aria-live="polite"></ul>
                 </div>
                 <div class="eng-src-panel" data-eng-panel="paste" hidden>
@@ -526,6 +511,100 @@
               </div>
             </div>
 
+            <!-- authorized active mode -->
+            <div class="eng-panel" role="tabpanel" id="panel-active" data-panel="active" aria-labelledby="tab-active" hidden>
+              <div class="guard-banner">
+                <svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>
+                <div><b>Collect evidence inside this engagement</b><p>Active Mode keeps authorization, scope and the collection record with this engagement. Imported and collected files feed the same evidence review. Only analyst-verified findings enter the report.</p></div>
+                <span class="tag brand" id="active-auth-badge">Authorization required</span>
+              </div>
+
+              <form class="card active-scope" id="active-scope-form" novalidate>
+                <h3><span>1 · Authorization &amp; scope <span class="hint">one IP, CIDR or hostname per line · *.domain explicitly allows subdomains</span></span></h3>
+                <div class="active-scope-grid">
+                  <div class="control-field">
+                    <label for="active-platform">Platform / lab</label>
+                    <select id="active-platform"><option>Private lab</option><option>TryHackMe</option><option>Hack The Box</option><option>Other authorized environment</option></select>
+                  </div>
+                  <div class="control-field active-scope-lines">
+                    <label for="active-scope-text">Authorized scope</label>
+                    <textarea id="active-scope-text" rows="4" spellcheck="false" placeholder="10.10.1.5&#10;192.168.56.0/24&#10;target.lab.local&#10;*.example.org" required></textarea>
+                  </div>
+                </div>
+                <label class="active-confirm" for="active-authorized"><input type="checkbox" id="active-authorized" /><span>I confirm that I own these targets or have explicit permission to test them, and that the listed scope is correct.</span></label>
+                <div class="actions"><button type="submit" class="btn primary" id="active-save-scope"><span class="btn-spinner" aria-hidden="true"></span><svg class="i btn-ico" aria-hidden="true"><use href="#i-check"/></svg><span class="btn-label">Save authorization &amp; scope</span></button><span class="muted" id="active-scope-status" role="status">No active authorization saved.</span></div>
+              </form>
+
+              <div class="card">
+                <h3><span>2 · Run authorized scan <span class="hint">fixed WSL argument vectors · no arbitrary shell commands · per-tool timeouts</span></span></h3>
+                <div class="active-target-grid">
+                  <div class="control-field"><label for="active-target">Network target <span class="hint">IP, CIDR or host</span></label><input type="text" id="active-target" spellcheck="false" placeholder="10.10.1.5" /></div>
+                  <div class="control-field"><label for="active-web-url">Web URL <span class="hint">optional unless target is CIDR</span></label><input type="text" id="active-web-url" spellcheck="false" placeholder="http://10.10.1.5/?id=1" /></div>
+                </div>
+                <div class="active-profile-bar" role="group" aria-label="Scan profiles"><span>Profiles:</span><button type="button" class="chip-btn" data-tool-profile="network">Network</button><button type="button" class="chip-btn" data-tool-profile="web">Web chain</button><button type="button" class="chip-btn" data-tool-profile="ad">AD chain</button><button type="button" class="chip-btn" data-tool-profile="clear">Clear</button><span class="hint" id="active-tools-status">checking WSL…</span></div>
+                <fieldset class="active-tools" id="active-tools"><legend>Network &amp; core</legend>
+                  <label><input type="checkbox" value="subfinder" data-active-tool checked /><span>subfinder</span><small data-tool-status="subfinder">…</small></label>
+                  <label><input type="checkbox" value="httpx" data-active-tool checked /><span>httpx</span><small data-tool-status="httpx">…</small></label>
+                  <label><input type="checkbox" value="nmap" data-active-tool checked /><span>nmap -sV -sC</span><small data-tool-status="nmap">…</small></label>
+                  <label><input type="checkbox" value="enum4linux" data-active-tool /><span>enum4linux <em>auto if 445 open</em></span><small data-tool-status="enum4linux">…</small></label>
+                </fieldset>
+                <fieldset class="active-tools"><legend>Web discovery → parameters → injection</legend>
+                  <label><input type="checkbox" value="whatweb" data-active-tool /><span>WhatWeb</span><small data-tool-status="whatweb">…</small></label>
+                  <label><input type="checkbox" value="wafw00f" data-active-tool /><span>WAFW00F</span><small data-tool-status="wafw00f">…</small></label>
+                  <label><input type="checkbox" value="katana" data-active-tool /><span>Katana <em>fqdn scoped</em></span><small data-tool-status="katana">…</small></label>
+                  <label><input type="checkbox" value="gospider" data-active-tool /><span>Gospider</span><small data-tool-status="gospider">…</small></label>
+                  <label><input type="checkbox" value="ffuf" data-active-tool checked /><span>ffuf</span><small data-tool-status="ffuf">…</small></label>
+                  <label><input type="checkbox" value="arjun" data-active-tool /><span>Arjun <em>parameter discovery</em></span><small data-tool-status="arjun">…</small></label>
+                  <label><input type="checkbox" value="dalfox" data-active-tool /><span>Dalfox <em>XSS · no blind OOB</em></span><small data-tool-status="dalfox">…</small></label>
+                  <label><input type="checkbox" value="sqlmap" data-active-tool /><span>sqlmap <em>level 1 · risk 1</em></span><small data-tool-status="sqlmap">…</small></label>
+                  <label><input type="checkbox" value="nikto" data-active-tool /><span>Nikto</span><small data-tool-status="nikto">…</small></label>
+                  <label><input type="checkbox" value="nuclei" data-active-tool /><span>nuclei <em>interactsh off</em></span><small data-tool-status="nuclei">…</small></label>
+                </fieldset>
+                <fieldset class="active-tools"><legend>Active Directory <span class="hint">collectors are pinned to the scoped DC/host</span></legend>
+                  <label><input type="checkbox" value="enum4linux-ng" data-active-tool /><span>enum4linux-ng</span><small data-tool-status="enum4linux-ng">…</small></label>
+                  <label><input type="checkbox" value="smbmap" data-active-tool /><span>SMBMap <em>no write check</em></span><small data-tool-status="smbmap">…</small></label>
+                  <label><input type="checkbox" value="ldapdomaindump" data-active-tool /><span>ldapdomaindump</span><small data-tool-status="ldapdomaindump">…</small></label>
+                  <label><input type="checkbox" value="bloodhound" data-active-tool /><span>BloodHound <em>DCOnly</em></span><small data-tool-status="bloodhound">…</small></label>
+                  <label><input type="checkbox" value="certipy" data-active-tool /><span>Certipy <em>AD CS · dc-only</em></span><small data-tool-status="certipy">…</small></label>
+                  <label><input type="checkbox" value="dnsrecon" data-active-tool /><span>DNSRecon <em>standard records</em></span><small data-tool-status="dnsrecon">…</small></label>
+                </fieldset>
+                <div class="active-ad-auth">
+                  <div class="control-field"><label for="active-ad-domain">AD DNS domain <span class="hint">required for BloodHound/Certipy/DNSRecon</span></label><input type="text" id="active-ad-domain" spellcheck="false" placeholder="lab.local" autocomplete="off" /></div>
+                  <div class="control-field"><label for="active-ad-username">AD username <span class="hint">optional for anonymous LDAP/SMB</span></label><input type="text" id="active-ad-username" spellcheck="false" placeholder="analyst" autocomplete="off" /></div>
+                  <div class="control-field"><label for="active-ad-password">AD password <span class="hint">per-run · redacted everywhere</span></label><input type="password" id="active-ad-password" placeholder="Not stored in engagement" autocomplete="new-password" /></div>
+                </div>
+                <p class="muted active-ad-note">BloodHound uses <b>DCOnly</b> and Certipy uses <b>-dc-only</b> to prevent collection from reaching other domain computers. Credentials are used only in memory for this run and are replaced by <b>[REDACTED]</b> in live output, audit trails and reports.</p>
+                <p class="muted active-model-note">AI enrichment uses the Stage 2 model and “AI findings” setting on the Add evidence tab. Set it to Off for deterministic-only scans.</p>
+                <div class="actions"><button type="button" class="btn primary lg" id="active-run"><span class="btn-spinner" aria-hidden="true"></span><svg class="i btn-ico" aria-hidden="true"><use href="#i-play"/></svg><span class="btn-label">Run authorized scan</span></button><button type="button" class="btn lg" id="active-cancel" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>Stop</button></div>
+                <ol class="pipeline-steps" id="active-pipeline" aria-label="Active scan pipeline">
+                  <li data-step="scope"><span class="dot"></span><b>Scope Guard</b><small>target &amp; authorization</small></li>
+                  <li data-step="command"><span class="dot"></span><b>WSL command</b><small>logged in full</small></li>
+                  <li data-step="output"><span class="dot"></span><b>Live output</b><small>bounded &amp; timed</small></li>
+                  <li data-step="stage1"><span class="dot"></span><b>Stage 1</b><small>same parser · file:line</small></li>
+                  <li data-step="guard"><span class="dot"></span><b>Grounding Guard</b><small>AI cannot invent facts</small></li>
+                </ol>
+                <div class="stream-panel" id="active-stream" hidden>
+                  <div class="stream-head"><span id="active-stream-title">Authorized active scan</span><span class="hint" id="active-stream-meta"></span></div>
+                  <ol class="stream-log" id="active-stream-log" aria-live="polite"></ol>
+                  <pre class="active-console" id="active-output" tabindex="0" aria-label="Live tool output"></pre>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3><span>Import Active / Hexstrike output <span class="hint">local file only · same cited Stage 1 path · no command executed</span></span></h3>
+                <div class="controls active-import-controls">
+                  <div class="control-field"><label for="active-import-file">Web, network or AD output <span class="hint">JSON / JSONL / XML / text log · ≤ 2 MiB</span></label><input type="file" id="active-import-file" accept=".xml,.nmap,.json,.jsonl,.log,.txt,.csv" /></div>
+                  <div class="control-field"><label for="active-import-type">Type</label><select id="active-import-type"><option value="auto">Auto-detect</option><option value="nmap">Nmap</option><option value="enum">enum4linux</option><option value="nuclei">nuclei</option><option value="sqlmap">sqlmap</option><option value="httpx">httpx</option><option value="ffuf">ffuf</option><option value="subfinder">subfinder</option><option value="dalfox">Dalfox</option><option value="katana">Katana</option><option value="arjun">Arjun</option><option value="gospider">Gospider</option><option value="nikto">Nikto</option><option value="whatweb">WhatWeb</option><option value="wafw00f">WAFW00F</option><option value="enum4linux-ng">enum4linux-ng</option><option value="smbmap">SMBMap</option><option value="certipy">Certipy</option><option value="dnsrecon">DNSRecon</option><option value="bloodhound">BloodHound JSON</option><option value="ldap">ldapdomaindump JSON</option></select></div>
+                  <button type="button" class="btn" id="active-import"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Import &amp; analyze</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3><span>Rules of Engagement audit <span class="count-pill" id="active-command-count">0</span> <span class="hint">included in PDF, DOCX and Markdown reports</span></span></h3>
+                <div class="table-scroll active-audit"><table class="data"><thead><tr><th>Started (UTC)</th><th>Tool</th><th>Target / file</th><th>Status</th><th>Full command / provenance</th></tr></thead><tbody id="active-command-body"><tr><td colspan="5" class="muted">No active commands recorded.</td></tr></tbody></table></div>
+              </div>
+            </div>
+
             <!-- findings review -->
             <div class="eng-panel" role="tabpanel" id="panel-findings" data-panel="findings" aria-labelledby="tab-findings" hidden>
               <div class="card" id="eng-findings-card">
@@ -535,7 +614,7 @@
                     <label class="visually-hidden" for="eng-f-review">Review status</label>
                     <select id="eng-f-review" class="sm-select"><option value="">All statuses</option><option>Pending</option><option>Verified</option><option>Needs Edit</option><option>Hallucination</option></select>
                     <label class="visually-hidden" for="eng-f-source">Source</label>
-                    <select id="eng-f-source" class="sm-select"><option value="">All sources</option><option>Deterministic</option><option>AI-Enriched</option></select>
+                    <select id="eng-f-source" class="sm-select"><option value="">All sources</option><option>Deterministic</option><option>AI-Enriched</option><option>Active</option></select>
                     <label class="visually-hidden" for="eng-f-art">Artifact</label>
                     <select id="eng-f-art" class="sm-select"><option value="">All artifacts</option></select>
                     <label class="visually-hidden" for="eng-f-q">Search findings</label>

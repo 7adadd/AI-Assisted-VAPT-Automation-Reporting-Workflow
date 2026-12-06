@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the upgraded 15-slide DEPI Project 5 (AegisVAPT) Defense Presentation (.pptx)."""
+"""Generate the upgraded 15-slide DEPI Project 5 (CYVEX) Defense Presentation (.pptx)."""
 from __future__ import annotations
 
 import argparse
@@ -74,13 +74,13 @@ def make_benchmark_chart(bench_json: Path, out_png: Path) -> Path:
     return out_png
 
 
-def add_header(slide, title: str, eyebrow: str = "AegisVAPT | DEPI Project 5"):
+def add_header(slide, title: str, eyebrow: str = "CYVEX | DEPI Project 5"):
     bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(13.33), Inches(0.12))
     bar.fill.solid()
     bar.fill.fore_color.rgb = TEAL
     bar.line.fill.background()
 
-    aegis_logo = ASSETS / "logo-aegisvapt.png"
+    aegis_logo = ASSETS / "logo-cyvex.png"
     if aegis_logo.exists():
         slide.shapes.add_picture(str(aegis_logo), Inches(12.25), Inches(0.24), height=Inches(0.62))
 
@@ -147,7 +147,7 @@ def build_deck(stats_json: Path, bench_json: Path, out_pptx: Path) -> None:
     s1 = prs.slides.add_slide(blank)
     depi_logo = ASSETS / "logo-depi.png"
     mcit_logo = ASSETS / "logo-mcit.png"
-    aegis_logo = ASSETS / "logo-aegisvapt.png"
+    aegis_logo = ASSETS / "logo-cyvex.png"
     if depi_logo.exists():
         s1.shapes.add_picture(str(depi_logo), Inches(0.7), Inches(0.45), height=Inches(1.05))
     if aegis_logo.exists():
@@ -164,7 +164,7 @@ def build_deck(stats_json: Path, bench_json: Path, out_pptx: Path) -> None:
     tf = tb.text_frame
     tf.word_wrap = True
     p0 = tf.paragraphs[0]
-    p0.text = "AegisVAPT — AI-Assisted VAPT Automation & Reporting Workflow"
+    p0.text = "CYVEX — AI-Assisted VAPT Automation & Reporting Workflow"
     p0.font.size = Pt(34)
     p0.font.bold = True
     p0.font.color.rgb = NAVY
@@ -188,15 +188,15 @@ def build_deck(stats_json: Path, bench_json: Path, out_pptx: Path) -> None:
         "VAPT engagements spend 40–60% of analyst hours parsing noisy scan output and drafting repetitive findings.",
         "Cloud LLMs expose sensitive client/lab artifacts externally and fail completely in air-gapped networks.",
         "Unconstrained LLMs fabricate CVEs, non-existent BloodHound edges, and inflated CVSS severity scores.",
-        "Our Solution (AegisVAPT): 100% local Ollama inference (llama3.2:3b + qwen2.5:3b) wrapped in deterministic ingest adapters, a 24-prompt grounded library, and a mandatory L1–L4 human validation gate.",
+        "Our Solution (CYVEX): 100% local Ollama inference (llama3.2:3b + qwen2.5:3b) wrapped in deterministic ingest adapters, a 24-prompt grounded library, and a mandatory L1–L4 human validation gate.",
         "Core Principle: AI accelerates triage and drafting — humans and deterministic scripts verify and own every finding.",
     ])
 
     # Slide 3: 5-Layer Architecture + Workbench
     s3 = prs.slides.add_slide(blank)
-    add_header(s3, "2. Layered Workflow Architecture & AegisVAPT Workbench")
+    add_header(s3, "2. Layered Workflow Architecture & CYVEX Workbench")
     add_table_slide(s3, ["Layer", "Component", "Implementation in Repository", "Anti-Hallucination & Safety Control"], [
-        ["Workbench UI", "AegisVAPT Web GUI (127.0.0.1:8000)", "FastAPI + 5 tabs + bundled Chart.js / Cytoscape.js", "Random X-VAPT-Session token + Origin/Host guard + 2 MiB cap"],
+        ["Workbench UI", "CYVEX Web GUI (127.0.0.1:8000)", "FastAPI + 5 tabs + bundled Chart.js / Cytoscape.js", "Random X-VAPT-Session token + Origin/Host guard + 2 MiB cap"],
         ["L5 Reporting", "Deterministic Math & Docs", "calc_cvss.py, diff_draft.py, build_vapt_report.py", "Exact CVSS 3.1 vector math + word-level AI-vs-Human diff"],
         ["L4 Validation", "Human-in-the-Loop Gate", "deliverables/validation-log.md (L1–L4)", "Data-check + Lab PoC + Dual-Model Cross-Check + Human QA"],
         ["L3 Prompts", "24 Versioned Prompt Templates", "prompts/{recon,ad,web (+PS1),mobile,reporting}", "7-field standard + [source:line] citations + UNKNOWN rule"],
@@ -275,9 +275,9 @@ def build_deck(stats_json: Path, bench_json: Path, out_pptx: Path) -> None:
         "Combined Weeks 2–3 Validation Log (24 claims): 13 Strictly Verified (54.2%), 5 Partial Corrected (20.8%), 6 Rejected Hallucinations (25.0%) -> 75.0% Usable Output & 0% Hallucinations Leaked to Final Report.",
     ], top=5.35, height=1.2, size=14)
 
-    # Slide 11: Post-Plan Upgrade 1 - AegisVAPT GUI
+    # Slide 11: Post-Plan Upgrade 1 - CYVEX GUI
     s11 = prs.slides.add_slide(blank)
-    add_header(s11, "10. Post-Plan Upgrade — AegisVAPT Local Web Workbench")
+    add_header(s11, "10. Post-Plan Upgrade — CYVEX Local Web Workbench")
     add_bullets(s11, [
         "Single-command localhost FastAPI studio (python run_gui.py) bound strictly to 127.0.0.1:8000.",
         "5 Specialized Tabs: Artifact Analyzer (+ Cross-Model Arena), Port Solver, Telemetry Dashboard, AD Attack Graph, Reports & Export.",
@@ -333,7 +333,7 @@ def build_deck(stats_json: Path, bench_json: Path, out_pptx: Path) -> None:
         "3B local models fit comfortably in 4 GB VRAM (57–81 tok/s) when paired with noise-stripping ingest adapters and strict [source:line] grounding.",
         "Dual-model cross-checking + mathematical tools (BFS, AST check, calc_cvss.py, diff_draft.py) eliminate single-model blind spots.",
         "Honest Scope Boundaries: AD ran on a structured LAB.LOCAL graph + BFS solver; Mobile DIVA was static/signature-verified via jadx; 12-challenge suite is passive triage.",
-        "Final Package Ready: VAPT Report (PDF/DOCX), Reusable SOP (PDF/DOCX), Master Documentation PDF, AegisVAPT Workbench, 15-Slide Deck, and Arabic Defense Guide PDF.",
+        "Final Package Ready: VAPT Report (PDF/DOCX), Reusable SOP (PDF/DOCX), Master Documentation PDF, CYVEX Workbench, 15-Slide Deck, and Arabic Defense Guide PDF.",
     ], size=14.5)
 
     out_pptx.parent.mkdir(parents=True, exist_ok=True)

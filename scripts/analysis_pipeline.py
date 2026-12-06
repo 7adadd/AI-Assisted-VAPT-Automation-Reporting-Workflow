@@ -13,11 +13,13 @@ from ingest.enum_to_context import analyze_enum
 from ingest.nmap_to_context import analyze_nmap
 from ingest.bloodhound_to_context import analyze_bloodhound
 from ingest.mobile_to_context import analyze_mobile
+from ingest.active_to_context import ACTIVE_TYPES, analyze_active, detect_active_type
+from ingest.ldap_to_context import analyze_ldapdump
 from vapt_ai import ENRICH_SCHEMA, ENRICH_SYSTEM, OPENROUTER_DEMO_MODEL, call_openrouter, stream_ollama, synthesize_facts
 
 SEVERITIES = {"Critical", "High", "Medium", "Low", "Info"}
 SEVERITY_RANK = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1, "Info": 0}
-TRACKS = {"nmap", "enum", "bloodhound", "mobile", "http"}
+TRACKS = {"nmap", "enum", "bloodhound", "mobile", "http", "ldap", *ACTIVE_TYPES}
 
 
 def detect_type(raw: str, filename: str = "input.txt", requested: str = "auto") -> str:
@@ -38,6 +40,11 @@ def detect_type(raw: str, filename: str = "input.txt", requested: str = "auto") 
         return "mobile"
     if xml_body.startswith("<items"):
         return "http"
+    active_type = detect_active_type(raw, filename)
+    if active_type:
+        return active_type
+    if name.startswith("domain_") and name.endswith(".json"):
+        return "ldap"
     if text.startswith("{") or text.startswith("["):
         try:
             obj = json.loads(text)
@@ -69,11 +76,15 @@ def extract(raw: str, filename: str, artifact_type: str = "auto", files: dict[st
     if track == "nmap":
         result = analyze_nmap(raw, filename)
     elif track == "bloodhound":
-        result = analyze_bloodhound(raw, filename)
+        result = analyze_bloodhound(raw, filename, files=files)
+    elif track == "ldap":
+        result = analyze_ldapdump(files or {Path(filename).name: raw}, filename)
     elif track == "mobile":
         result = analyze_mobile(files or {Path(filename).name: raw}, filename)
     elif track == "http":
         result = analyze_http(raw, filename)
+    elif track in ACTIVE_TYPES:
+        result = analyze_active(raw, filename, track)
     else:
         result = analyze_enum(raw, filename)
     result["artifact_type"] = track
@@ -94,6 +105,10 @@ def extract(raw: str, filename: str, artifact_type: str = "auto", files: dict[st
             lines[item_name + ":response"] = response.splitlines()
     for finding in result["findings"]:
         finding.setdefault("verification_status", "Deterministic")
+        if track in ACTIVE_TYPES or finding.get("source_type") == "Active":
+            finding["collection_type"] = "Active"
+            finding["source_type"] = "Deterministic"
+        finding.setdefault("collection_type", "Uploaded")
         finding.setdefault("source_type", "Deterministic")
         finding.setdefault("grounding_status", "Grounded")
         finding.setdefault("cwe_or_owasp", "Unmapped")
@@ -270,7 +285,7 @@ def validate_finding_enrichment(extracted: dict, finding: dict, proposal: Any) -
                          f"discarded {key}.")
             continue
         if EXPLOIT_CLAIM.search(value):
-            notes.append(f"{finding['id']}: {key} claims exploitation from passive data; discarded.")
+            notes.append(f"{finding['id']}: {key} claims exploitation beyond the cited evidence; discarded.")
             continue
         if _SINGLE_WORD.match(value) or len(value) < 40:
             notes.append(f"{finding['id']}: {key} too short or not substantive; discarded.")
@@ -408,8 +423,8 @@ def analyze(raw: str, filename: str, artifact_type: str = "auto", model: str = "
             cloud_consent: bool = False) -> dict:
     extracted = extract(raw, filename, artifact_type, files)
     grounded = [f for f in extracted["findings"] if f["grounding_status"] == "Grounded"]
-    summary = (f"Offline {extracted['artifact_type']} review identified {len(grounded)} cited observations "
-               f"and {len(extracted['warnings'])} coverage notes. Findings are passive triage, not proof of exploitation.")
+    summary = (f"Local {extracted['artifact_type']} review identified {len(grounded)} cited observations "
+               f"and {len(extracted['warnings'])} coverage notes. Findings are evidence triage and still require analyst validation.")
     telemetry: dict = {}
     provider_status = "deterministic-only"
     if provider not in {"ollama", "openrouter", "none"}:
@@ -433,7 +448,7 @@ def analyze(raw: str, filename: str, artifact_type: str = "auto", model: str = "
                       else type(exc).__name__)
             extracted["warnings"].append(f"{provider.title()} synthesis unavailable ({reason}); deterministic analysis retained.")
             provider_status = "unavailable"
-    markdown = "\n".join([f"# {extracted['artifact_type'].title()} passive assessment", "", summary, ""] + [
+    markdown = "\n".join([f"# {extracted['artifact_type'].title()} evidence assessment", "", summary, ""] + [
         f"## {f['title']} ({f['severity']})\nEvidence: " + ", ".join(
             f"{e.get('file')}:{e.get('line')}" for e in f["evidence"]) + f"\n\n{f['impact']}\n\nRemediation: {f['remediation']}\n"
         for f in grounded])

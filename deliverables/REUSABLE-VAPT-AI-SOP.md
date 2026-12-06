@@ -126,9 +126,9 @@ Before running any scan or prompt:
      --title "VAPT Assessment Report (Human-Edited Final)"
    ```
 
-### 4.1 AegisVAPT Local Web Workbench & Consented Lab Solver
+### 4.1 CYVEX Local Web Workbench & Consented Lab Solver
 
-Operators may also drive the entire workflow through **AegisVAPT** (`python run_gui.py`, bound strictly to `http://127.0.0.1:8000` with a per-launch `X-VAPT-Session` token and `Origin`/`Host` validation):
+Operators may also drive the entire workflow through **CYVEX** (`python run_gui.py`, bound strictly to `http://127.0.0.1:8000` with a per-launch `X-VAPT-Session` token and `Origin`/`Host` validation):
 
 1. **Artifact Analyzer & Cross-Model Arena:** Upload or paste captures up to `2 MiB`, run any prompt (`W1`, `PS1`, `AD1`, `M1`, `RP1`, `R1`), or run `--cross-check` side-by-side (`qwen2.5:3b` vs `llama3.2:3b`) and log human verdicts (`Verified`, `Corrected`, `Hallucination`) straight into `deliverables/validation-log.md`.
 2. **Passive Lab Surface Inspector (`lab_inspect.py`):** Performs bounded read-only `GET` inspection strictly on an operator-supplied `*.web-security-academy.net` URL, blocking private IPs/localhost/cloud metadata SSRF targets and off-host redirects via `safe_lab_http.py`.

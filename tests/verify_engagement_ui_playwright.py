@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end browser check of the v1.3 engagement workspace against a running server.
+"""End-to-end browser check of the v1.5 engagement workspace against a running server.
 
     python run_gui.py --demo --port 8001          # in another terminal (fresh DB)
     set VAPT_TEST_BASE=http://127.0.0.1:8001
@@ -119,7 +119,7 @@ def main() -> int:
         expect(page.locator("#eng-list")).not_to_contain_text(name, timeout=10000)
         browser.close()
     assert not errors, errors
-    print("PASS engagement workspace v1.3 (batch upload, overview, viewer, review, graph, report)")
+    print("PASS engagement workspace v1.5 (batch upload, overview, viewer, review, graph, report)")
     return 0
 
 

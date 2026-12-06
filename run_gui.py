@@ -47,7 +47,7 @@ def main() -> int:
         os.environ["VAPT_STUDIO_DEMO"] = "1"
     elif args.db:
         os.environ["VAPT_DB_PATH"] = str(Path(args.db).resolve())
-    print(f"Starting VAPT Studio ({args.mode}{', demo workspace' if args.demo else ''})")
+    print(f"Starting CYVEX ({args.mode}{', demo workspace' if args.demo else ''})")
     print(f"Dashboard URL: http://127.0.0.1:{port}")
     if os.environ.get("VAPT_DB_PATH"):
         print(f"Engagement database: {os.environ['VAPT_DB_PATH']}")

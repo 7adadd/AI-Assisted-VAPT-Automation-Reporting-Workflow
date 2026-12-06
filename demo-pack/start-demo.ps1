@@ -1,4 +1,4 @@
-# Start AegisVAPT on a fresh, empty presentation database (demo-pack/demo-session.db is wiped each launch).
+# Start CYVEX on a fresh, empty presentation database (demo-pack/demo-session.db is wiped each launch).
 # Usage: right-click > Run with PowerShell, or:  powershell -ExecutionPolicy Bypass -File demo-pack\start-demo.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ Set-Location $root
 
 $busy = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
 if ($busy) {
-    Write-Host "Port 8000 is already in use (PID $($busy.OwningProcess)). Close the other AegisVAPT window first." -ForegroundColor Yellow
+    Write-Host "Port 8000 is already in use (PID $($busy.OwningProcess)). Close the other CYVEX window first." -ForegroundColor Yellow
     exit 1
 }
 function Get-OllamaModels {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CYVEX">
+  <rect width="64" height="64" rx="14" fill="#0C1A2C"/>
+  <path d="M36 15H22L12 25v14l10 10h14l-6-8h-5l-5-5v-8l5-5h5z" fill="#5EEAD4"/>
+  <path d="M33 15h9l8 11 6-8v13l-6 8-17-24z" fill="#2DD4BF"/>
+  <path d="M33 49h9l8-11 6 8V33l-6-8-17 24z" fill="#5EEAD4"/>
+  <path d="m44.5 32 5.5-7.5 5.5 7.5-5.5 7.5z" fill="#F0FDFA"/>
+</svg>

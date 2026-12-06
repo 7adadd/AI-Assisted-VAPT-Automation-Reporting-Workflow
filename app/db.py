@@ -2,14 +2,17 @@
 
 Schema (lab/aegis_vapt.db by default, override with VAPT_DB_PATH or configure()):
 
-    engagements(id, name, client_or_lab, notes, created_at, updated_at)
+    engagements(id, name, client_or_lab, notes, scope_text, scope_platform,
+                active_authorized, authorization_at, created_at, updated_at)
     artifacts(id, engagement_id, filename, artifact_type, raw_content, files_json, sha256,
               size_bytes, extracted_facts_json, warnings_json, stage1_ms, uploaded_at, analyzed_at)
     findings(id, engagement_id, artifact_id, finding_key, rule_id, title, severity, confidence,
              cvss_vector, cvss_score, cwe_owasp, evidence_file, evidence_line_start,
              evidence_line_end, evidence_snippet, evidence_json, asset, impact, remediation,
-             source_type, review_status, analyst_notes, grounding_status, ai_fields_json,
+             source_type, collection_type, review_status, analyst_notes, grounding_status, ai_fields_json,
              created_at, updated_at)
+    active_commands(id, engagement_id, run_id, tool, target, command_text, status, exit_code,
+                    output_file, error, created_at, started_at, finished_at)
 
 Re-analysing an artifact upserts findings by their deterministic ``finding_key``
 (sha256 of track + title + evidence) and never discards analyst review state.
@@ -43,6 +46,10 @@ CREATE TABLE IF NOT EXISTS engagements (
     name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 200),
     client_or_lab TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
+    scope_text TEXT NOT NULL DEFAULT '',
+    scope_platform TEXT NOT NULL DEFAULT '',
+    active_authorized INTEGER NOT NULL DEFAULT 0,
+    authorization_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -83,6 +90,7 @@ CREATE TABLE IF NOT EXISTS findings (
     impact TEXT,
     remediation TEXT,
     source_type TEXT NOT NULL DEFAULT 'Deterministic' CHECK (source_type IN {SOURCE_TYPES}),
+    collection_type TEXT NOT NULL DEFAULT 'Uploaded',
     review_status TEXT NOT NULL DEFAULT 'Pending' CHECK (review_status IN {REVIEW_STATUSES}),
     analyst_notes TEXT NOT NULL DEFAULT '',
     grounding_status TEXT,
@@ -92,6 +100,22 @@ CREATE TABLE IF NOT EXISTS findings (
     UNIQUE (artifact_id, finding_key)
 );
 CREATE INDEX IF NOT EXISTS ix_findings_engagement ON findings(engagement_id, review_status);
+CREATE TABLE IF NOT EXISTS active_commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    engagement_id INTEGER NOT NULL REFERENCES engagements(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    target TEXT NOT NULL,
+    command_text TEXT NOT NULL,
+    status TEXT NOT NULL,
+    exit_code INTEGER,
+    output_file TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_active_commands_engagement ON active_commands(engagement_id, id);
 """
 
 
@@ -124,6 +148,19 @@ def connect() -> Iterator[sqlite3.Connection]:
                 if key not in _initialized:
                     conn.execute("PRAGMA journal_mode = WAL")
                     conn.executescript(SCHEMA)
+                    # CREATE TABLE IF NOT EXISTS does not add new columns to existing labs.
+                    engagement_columns = {r["name"] for r in conn.execute("PRAGMA table_info(engagements)")}
+                    for name, definition in (
+                        ("scope_text", "TEXT NOT NULL DEFAULT ''"),
+                        ("scope_platform", "TEXT NOT NULL DEFAULT ''"),
+                        ("active_authorized", "INTEGER NOT NULL DEFAULT 0"),
+                        ("authorization_at", "TEXT"),
+                    ):
+                        if name not in engagement_columns:
+                            conn.execute(f"ALTER TABLE engagements ADD COLUMN {name} {definition}")
+                    finding_columns = {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}
+                    if "collection_type" not in finding_columns:
+                        conn.execute("ALTER TABLE findings ADD COLUMN collection_type TEXT NOT NULL DEFAULT 'Uploaded'")
                     _initialized.add(key)
         yield conn
         conn.commit()
@@ -191,6 +228,9 @@ def get_engagement(engagement_id: int, conn: sqlite3.Connection | None = None, w
             "SELECT id, engagement_id, filename, artifact_type, sha256, size_bytes, warnings_json, stage1_ms, "
             "uploaded_at, analyzed_at FROM artifacts WHERE engagement_id=? ORDER BY id", (engagement_id,))]
         out["findings"] = list_findings(engagement_id, conn=conn)
+        out["active_commands"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM active_commands WHERE engagement_id=? ORDER BY id DESC LIMIT 100", (engagement_id,))]
+        out["active_ready"] = bool(out.get("active_authorized") and out.get("scope_text"))
     return out
 
 
@@ -259,18 +299,18 @@ def save_stage1(artifact_id: int, extracted: dict) -> list[dict]:
             conn.execute(
                 """INSERT INTO findings(engagement_id, artifact_id, finding_key, rule_id, title, severity, confidence,
                        cvss_vector, cvss_score, cwe_owasp, evidence_file, evidence_line_start, evidence_line_end,
-                       evidence_snippet, evidence_json, asset, impact, remediation, source_type, grounding_status,
+                       evidence_snippet, evidence_json, asset, impact, remediation, source_type, collection_type, grounding_status,
                        ai_fields_json, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(artifact_id, finding_key) DO UPDATE SET
                        rule_id=excluded.rule_id, confidence=excluded.confidence,
-                       evidence_json=excluded.evidence_json, grounding_status=excluded.grounding_status,
-                       updated_at=excluded.updated_at""",
+                       evidence_json=excluded.evidence_json, collection_type=excluded.collection_type,
+                       grounding_status=excluded.grounding_status, updated_at=excluded.updated_at""",
                 (engagement_id, artifact_id, f["id"], f.get("rule_id"), f["title"], f["severity"], f.get("confidence"),
                  f.get("cvss_vector"), f.get("cvss_score"), f.get("cwe_or_owasp"), f.get("evidence_file"),
                  f.get("evidence_line_start"), f.get("evidence_line_end"), f.get("evidence_snippet"),
                  json.dumps(f.get("evidence", [])), f.get("asset"), f.get("impact"), f.get("remediation"),
-                 f.get("source_type", "Deterministic"), f.get("grounding_status"),
+                 f.get("source_type", "Deterministic"), f.get("collection_type", "Uploaded"), f.get("grounding_status"),
                  json.dumps(f.get("ai_fields", [])), stamp, stamp))
         # Drop untouched findings a newer engine version no longer produces; reviewed ones stay.
         if keys:
@@ -349,7 +389,48 @@ def review_stats(engagement_id: int) -> dict:
         counts = _counts(conn, engagement_id)
         by_source = {r["source_type"]: r["n"] for r in conn.execute(
             "SELECT source_type, COUNT(*) n FROM findings WHERE engagement_id=? GROUP BY source_type", (engagement_id,))}
-        return {**counts, "by_source_type": by_source}
+        by_collection = {r["collection_type"]: r["n"] for r in conn.execute(
+            "SELECT collection_type, COUNT(*) n FROM findings WHERE engagement_id=? GROUP BY collection_type", (engagement_id,))}
+        return {**counts, "by_source_type": by_source, "by_collection_type": by_collection}
+
+
+# ------------------------------------------------------------- active mode
+def save_active_authorization(engagement_id: int, scope_text: str, platform: str) -> dict:
+    """Persist an already-validated scope and a fresh explicit authorization timestamp."""
+    with connect() as conn:
+        if conn.execute("SELECT 1 FROM engagements WHERE id=?", (engagement_id,)).fetchone() is None:
+            raise LookupError("Engagement not found")
+        conn.execute("UPDATE engagements SET scope_text=?, scope_platform=?, active_authorized=1, "
+                     "authorization_at=?, updated_at=? WHERE id=?",
+                     (scope_text, platform.strip()[:80], now(), now(), engagement_id))
+        return get_engagement(engagement_id, conn=conn)
+
+
+def start_active_command(engagement_id: int, run_id: str, tool: str, target: str,
+                         command_text: str, status: str = "Running", error: str | None = None) -> int:
+    with connect() as conn:
+        stamp = now()
+        cur = conn.execute(
+            "INSERT INTO active_commands(engagement_id, run_id, tool, target, command_text, status, error, "
+            "created_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (engagement_id, run_id, tool[:40], target[:2000], command_text[:12000], status[:30],
+             (error or "")[:2000] or None, stamp, stamp if status == "Running" else None))
+        _touch(conn, engagement_id)
+        return int(cur.lastrowid)
+
+
+def finish_active_command(command_id: int, status: str, exit_code: int | None = None,
+                          output_file: str | None = None, error: str | None = None) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE active_commands SET status=?, exit_code=?, output_file=?, error=?, finished_at=? WHERE id=?",
+                     (status[:30], exit_code, output_file, (error or "")[:2000] or None, now(), command_id))
+
+
+def list_active_commands(engagement_id: int, limit: int = 200) -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM active_commands WHERE engagement_id=? ORDER BY id DESC LIMIT ?",
+            (engagement_id, max(1, min(int(limit), 1000))))]
 
 
 def iter_rows(rows: Iterable[sqlite3.Row]) -> list[dict]:

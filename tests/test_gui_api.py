@@ -30,7 +30,7 @@ class LocalAPITests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
         health = self.client.get("/api/health").json()
-        self.assertEqual(health["privacy_mode"], "127.0.0.1-only")
+        self.assertEqual(health["privacy_mode"], "local-ui-loopback-inference-scope-guarded-active")
         self.assertGreaterEqual(health["stats"]["total_prompts"], 24)
         self.assertEqual(health["stats"]["total_findings"], 9)
         self.assertEqual(health["stats"]["validation"]["total"], 24)

@@ -15,15 +15,17 @@ import tempfile
 import threading
 import time
 import struct
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = ROOT / "scripts"
@@ -36,6 +38,8 @@ from finding_common import cvss31  # noqa: E402
 from apk_static import MAX_APK_BYTES, apk_to_files  # noqa: E402
 from engagement_report import build_markdown as build_engagement_markdown  # noqa: E402
 from app import db as store  # noqa: E402
+from app.scope_guard import ScopeGuard, ScopeViolation  # noqa: E402
+from app.active_scan import TOOL_ORDER, ActiveScanner, WSLRunner  # noqa: E402
 from vapt_ai import OPENROUTER_DEMO_MODEL  # noqa: E402
 from vapt_ai import (  # noqa: E402
     DEFAULT_OLLAMA_URL,
@@ -109,8 +113,8 @@ def _claim_preview_ticket(token: str, preview: Dict[str, Any], raw_text: str, fi
 
 app = FastAPI(
     title="AI-Assisted VAPT Automation Studio",
-    description="Localhost-only passive VAPT analysis, validation, and reporting dashboard",
-    version="1.0.0",
+    description="Localhost-only, scope-guarded VAPT analysis, validation, and reporting dashboard",
+    version="1.5.0",
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -350,7 +354,7 @@ def api_health() -> Dict[str, Any]:
     prompt_files = [p for p in PROMPTS_DIR.rglob("*.md") if p.name != ".gitkeep"]
     return {
         "status": "ok",
-        "privacy_mode": "127.0.0.1-only" if APP_MODE == "local" else "local-ui-external-inference-with-consent",
+        "privacy_mode": "local-ui-loopback-inference-scope-guarded-active" if APP_MODE == "local" else "local-ui-external-inference-with-consent",
         "mode": APP_MODE,
         "provider_ready": bool(os.environ.get("OPENROUTER_API_KEY")) if APP_MODE == "openrouter-demo" else ollama_ok,
         "provider_model": OPENROUTER_DEMO_MODEL if APP_MODE == "openrouter-demo" else "qwen2.5:3b",
@@ -553,6 +557,7 @@ async def _extract_analyze_payload(request: Request) -> Dict[str, Any]:
         is_apk = filename.lower().endswith(".apk")
         limit = MAX_APK_BYTES if is_apk else MAX_ANALYZE_BYTES
         raw_bytes = await up.read(limit + 1)
+        await up.close()
         if len(raw_bytes) > limit:
             raise HTTPException(status_code=413, detail=f"Uploaded artifact exceeds the {limit // (1024 * 1024)} MiB limit.")
         if is_apk:
@@ -924,6 +929,27 @@ class EngagementExportReq(BaseModel):
     title: Optional[str] = None
 
 
+class ActiveScopeReq(BaseModel):
+    scope_text: str
+    platform: str = "Private lab"
+    authorized: bool = False
+
+
+class ActiveScanReq(BaseModel):
+    target: str
+    web_url: Optional[str] = None
+    tools: List[str]
+    model: str = "qwen2.5:3b"
+    max_ai: int = 0
+    ad_domain: Optional[str] = None
+    ad_username: Optional[str] = None
+    ad_password: Optional[SecretStr] = None
+
+
+_ACTIVE_SCANS: set[int] = set()
+_ACTIVE_SCANS_LOCK = threading.Lock()
+
+
 def _sse(event: str, data: Dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
@@ -940,6 +966,37 @@ def _artifact_digest(raw_text: str, files: Optional[Dict[str, str]]) -> str:
     for name in sorted(files or {}):
         h.update(b"\0" + name.encode() + b"\0" + files[name].encode("utf-8", errors="replace"))
     return h.hexdigest()
+
+
+def _active_guard(engagement: Dict[str, Any]) -> ScopeGuard:
+    if not engagement.get("active_authorized") or not engagement.get("authorization_at"):
+        raise HTTPException(status_code=409, detail="Confirm authorization and save the engagement scope first")
+    try:
+        return ScopeGuard(engagement.get("scope_text") or "")
+    except ScopeViolation as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _persist_active_artifact(engagement_id: int, filename: str, raw_text: str,
+                             artifact_type: str = "auto", files: Optional[Dict[str, str]] = None,
+                             ) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    """Run generated/imported tool output through the unchanged Stage 1 persistence path."""
+    total_bytes = len(raw_text.encode("utf-8")) + sum(len(v.encode("utf-8")) for v in (files or {}).values())
+    if total_bytes > MAX_ANALYZE_BYTES * 4:
+        raise ValueError("Active output bundle exceeds the 8 MiB artifact limit")
+    if not files and len(raw_text.encode("utf-8")) > MAX_ANALYZE_BYTES:
+        raise ValueError("Active output exceeds the 2 MiB artifact limit")
+    extracted = extract_artifact(raw_text, filename, artifact_type, files=files)
+    for finding in extracted["findings"]:
+        finding["collection_type"] = "Active"
+        finding["source_type"] = "Deterministic"
+    artifact, created = store.add_artifact(engagement_id, filename, extracted["artifact_type"], raw_text,
+                                           _artifact_digest(raw_text, files), files)
+    findings = store.save_stage1(artifact["id"], extracted)
+    body = {"engagement_id": engagement_id, "artifact": store.get_artifact(artifact["id"]),
+            "duplicate": not created, "artifact_type": extracted["artifact_type"],
+            "stage1_ms": extracted.get("stage1_ms"), "findings": findings, "warnings": extracted["warnings"]}
+    return body, extracted
 
 
 def _stage2_events(artifact_id: int, extracted: Dict[str, Any], model: str, max_ai: int = 12):
@@ -984,6 +1041,140 @@ def api_delete_engagement(engagement_id: int) -> Dict[str, Any]:
     if not store.delete_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="Engagement not found")
     return {"status": "deleted", "id": engagement_id}
+
+
+@app.get("/api/active/tools")
+def api_active_tools() -> Dict[str, Any]:
+    runner = WSLRunner()
+    return {"runner": "WSL (direct argument vectors; no shell command input)",
+            "tools": {tool: {"installed": runner.available(tool)} for tool in TOOL_ORDER}}
+
+
+@app.put("/api/engagements/{engagement_id}/active/scope")
+def api_active_scope(engagement_id: int, req: ActiveScopeReq) -> Dict[str, Any]:
+    _engagement_or_404(engagement_id)
+    if req.authorized is not True:
+        raise HTTPException(status_code=400, detail="Explicit authorization confirmation is required")
+    if not req.platform.strip() or len(req.platform.strip()) > 80:
+        raise HTTPException(status_code=400, detail="Platform / lab is required (1-80 characters)")
+    try:
+        guard = ScopeGuard(req.scope_text)
+        store.save_active_authorization(engagement_id, guard.scope_text, req.platform)
+    except ScopeViolation as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return store.get_engagement(engagement_id, with_children=True)
+
+
+@app.get("/api/engagements/{engagement_id}/active/commands")
+def api_active_commands(engagement_id: int) -> Dict[str, Any]:
+    _engagement_or_404(engagement_id)
+    return {"commands": store.list_active_commands(engagement_id)}
+
+
+@app.post("/api/engagements/{engagement_id}/active/import")
+async def api_active_import(engagement_id: int, request: Request, stream: bool = False, max_ai: int = 0):
+    """Import Hexstrike or other saved tool output as Active evidence; no target contact occurs."""
+    engagement = _engagement_or_404(engagement_id)
+    _active_guard(engagement)
+    payload = await _extract_analyze_payload(request)
+    raw_text, filename, atype = _resolve_input(payload)
+    filename = Path(filename).name
+    if not filename or len(filename) > 200 or any(ord(c) < 32 or ord(c) == 127 for c in filename):
+        raise HTTPException(status_code=400, detail="Invalid Active import filename")
+    run_id = "import-" + uuid.uuid4().hex[:12]
+    command_id = store.start_active_command(
+        engagement_id, run_id, "hexstrike-import", filename,
+        f"local Active/Hexstrike output import: {filename} (no command executed)", status="Running")
+    try:
+        body, extracted = _persist_active_artifact(engagement_id, filename, raw_text, atype)
+    except Exception as exc:
+        store.finish_active_command(command_id, "Failed", error=str(exc))
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise
+    store.finish_active_command(command_id, "Imported", 0, error=None)
+    if not (stream or payload.get("stream")):
+        return body
+    model = payload.get("model") or "qwen2.5:3b"
+
+    def events():
+        yield _sse("stage1", body)
+        if max_ai > 0:
+            yield from _stage2_events(body["artifact"]["id"], extracted, model, max_ai)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/engagements/{engagement_id}/active/scan")
+def api_active_scan(engagement_id: int, req: ActiveScanReq):
+    """Execute a fixed WSL tool plan, streaming commands/output and cited Stage 1 results."""
+    engagement = _engagement_or_404(engagement_id)
+    guard = _active_guard(engagement)
+    unknown = set(req.tools) - set(TOOL_ORDER)
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unsupported active tool(s): {', '.join(sorted(unknown))}")
+    if not req.tools:
+        raise HTTPException(status_code=400, detail="Select at least one active tool")
+    if not MODEL_NAME.match(req.model or ""):
+        raise HTTPException(status_code=400, detail="Invalid model name")
+    try:
+        raw_target = req.target.strip()
+        if "://" in raw_target:
+            normalized = guard.require_url(raw_target)
+            target = guard.require(urlsplit(normalized).hostname or "")
+            default_web_url = normalized
+        else:
+            target = guard.require(raw_target)
+            host_for_url = f"[{target}]" if ":" in target and "/" not in target else target
+            default_web_url = guard.require_url(f"http://{host_for_url}/")
+        web_url = guard.require_url(req.web_url) if req.web_url else default_web_url
+        if "/" in target and not req.web_url:
+            raise ScopeViolation("A CIDR scan requires an explicit in-scope web_url for web tools")
+    except ScopeViolation as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    with _ACTIVE_SCANS_LOCK:
+        if engagement_id in _ACTIVE_SCANS:
+            raise HTTPException(status_code=409, detail="Another active scan is already running for this engagement")
+        _ACTIVE_SCANS.add(engagement_id)
+    run_id = uuid.uuid4().hex
+    extracted_by_artifact: Dict[int, Dict[str, Any]] = {}
+
+    def persist(filename: str, raw_text: str, artifact_type: str,
+                files: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        body, extracted = _persist_active_artifact(engagement_id, filename, raw_text, artifact_type, files=files)
+        extracted_by_artifact[body["artifact"]["id"]] = extracted
+        return body
+
+    ad_auth = {"domain": req.ad_domain or "", "username": req.ad_username or "",
+               "password": req.ad_password.get_secret_value() if req.ad_password else ""}
+    try:
+        scanner = ActiveScanner(engagement_id, run_id, guard, target, web_url, req.tools,
+                                WSLRunner(), persist, ad_auth=ad_auth)
+    except (ValueError, OSError, ScopeViolation) as exc:
+        with _ACTIVE_SCANS_LOCK:
+            _ACTIVE_SCANS.discard(engagement_id)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def events():
+        try:
+            for event in scanner.run():
+                yield _sse(event["event"], event)
+                if event["event"] == "stage1" and req.max_ai > 0:
+                    artifact_id = event["artifact"]["id"]
+                    extracted = extracted_by_artifact.pop(artifact_id, None)
+                    if extracted is not None:
+                        yield from _stage2_events(artifact_id, extracted, req.model, req.max_ai)
+        finally:
+            extracted_by_artifact.clear()
+            with _ACTIVE_SCANS_LOCK:
+                _ACTIVE_SCANS.discard(engagement_id)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/engagements/{engagement_id}/analyze")
@@ -1138,7 +1329,9 @@ def api_engagement_export(engagement_id: int, req: Optional[EngagementExportReq]
         raise HTTPException(status_code=400, detail="No Verified findings to export; review findings first.")
     artifacts = store.list_artifacts(engagement_id)
     analyst = (req.analyst or "").strip()[:120] or None
-    markdown_text = build_engagement_markdown(engagement, artifacts, verified, store.review_stats(engagement_id), analyst)
+    active_commands = store.list_active_commands(engagement_id)
+    markdown_text = build_engagement_markdown(engagement, artifacts, verified, store.review_stats(engagement_id), analyst,
+                                              active_commands=active_commands)
     out_dir = ENGAGEMENT_REPORTS_DIR / str(engagement_id)
     out_dir.mkdir(parents=True, exist_ok=True)
     base = f"AEG-{engagement_id:04d}-report-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -1149,6 +1342,7 @@ def api_engagement_export(engagement_id: int, req: Optional[EngagementExportReq]
         "engagement": engagement, "artifacts": [{k: a.get(k) for k in ("id", "filename", "artifact_type", "sha256", "size_bytes")}
                                                 for a in artifacts],
         "verified": verified, "stats": store.review_stats(engagement_id), "analyst": analyst,
+        "active_commands": active_commands,
         "title": (req.title or "").strip()[:160] or None}, default=str), encoding="utf-8")
     cmd = [sys.executable, str(SCRIPTS_DIR / "reporting" / "engagement_report_pdf.py"), str(data_path),
            "--pdf", str(pdf_path), "--md", str(md_path), "--docx", str(docx_path)]

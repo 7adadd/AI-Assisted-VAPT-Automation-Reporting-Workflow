@@ -1,5 +1,5 @@
 /* ==================================================================
-   AegisVAPT — Localhost-Only Controller
+   CYVEX — Localhost-Only Controller
    Talks exclusively to the FastAPI backend on 127.0.0.1.
    Sections: utils → ui primitives → routing → analyzer → results →
              dashboard → graph → reports → palette/shortcuts → boot
@@ -761,7 +761,7 @@ function paintResult(response, cross) {
 function runToMarkdown(response) {
   const r = response.result && typeof response.result === 'object' ? response.result : response;
   const lines = [
-    `# AegisVAPT review — ${r.filename || 'input'}`, '',
+    `# CYVEX review — ${r.filename || 'input'}`, '',
     `- **Generated:** ${new Date().toISOString()}`,
     `- **Mode:** ${response.mode || state.mode}`,
     `- **Track:** ${r.artifact_type || 'Unknown'}`,
@@ -810,7 +810,7 @@ $$('#verdict-row .btn').forEach(b => b.addEventListener('click', async () => {
         phase: 'GUI Arena',
         claim: (out || '').slice(0, 220).replace(/\s+/g, ' '),
         model: review.model || 'deterministic',
-        source: 'AegisVAPT Analyzer',
+        source: 'CYVEX Analyzer',
         check: 'Human Analyst Review',
         result: verdict,
         verdict,
@@ -1330,9 +1330,14 @@ $('#lightbox').addEventListener('keydown', e => {
    ================================================================ */
 const REVIEW_STATES = ['Pending', 'Verified', 'Needs Edit', 'Hallucination'];
 const REVIEW_TONE = { Pending: 'mute', Verified: 'ok', 'Needs Edit': 'warn', Hallucination: 'bad' };
-const TRACK_LABEL = { nmap: 'Nmap', enum: 'Enumeration', bloodhound: 'BloodHound / AD', mobile: 'Android', http: 'HTTP' };
+const TRACK_LABEL = { nmap: 'Nmap', enum: 'Enumeration', bloodhound: 'BloodHound / AD', mobile: 'Android', http: 'HTTP',
+  ldap: 'LDAP domain dump', subfinder: 'subfinder', httpx: 'httpx', ffuf: 'ffuf', sqlmap: 'sqlmap', nuclei: 'nuclei',
+  dalfox: 'Dalfox / XSS', katana: 'Katana', arjun: 'Arjun', gospider: 'Gospider', nikto: 'Nikto',
+  whatweb: 'WhatWeb', wafw00f: 'WAFW00F', 'enum4linux-ng': 'enum4linux-ng', smbmap: 'SMBMap',
+  certipy: 'Certipy / AD CS', dnsrecon: 'DNSRecon' };
 var eng = {  // var: read by theme code that runs before this section initialises
   list: [], current: null, loaded: false, src: 'upload', abort: null, streaming: false, tab: 'overview',
+  activeAbort: null, activeStreaming: false, activeToolsLoaded: false,
   queue: [], charts: {}, demo: false,
   filters: { sev: 'all', review: '', source: '', q: '', art: '' }, cy: null, graphs: [], graphIndex: 0,
 };
@@ -1428,6 +1433,7 @@ async function selectEngagement(id, { quiet = false } = {}) {
     eng.shownId = eng.current.id;
     eng.filters.art = '';
     eng.queue = []; renderQueue();
+    fillActiveScopeForm();
     setEngTab(array(eng.current.artifacts).length ? 'overview' : 'evidence', { silent: true });
   }
   showEngDetail(true);
@@ -1442,7 +1448,8 @@ function engCounts() {
   const f = array(eng.current?.findings);
   const by = s => f.filter(x => x.review_status === s).length;
   return { total: f.length, verified: by('Verified'), pending: by('Pending'), edit: by('Needs Edit'),
-           halluc: by('Hallucination'), ai: f.filter(x => x.source_type === 'AI-Enriched').length };
+           halluc: by('Hallucination'), ai: f.filter(x => x.source_type === 'AI-Enriched').length,
+           active: f.filter(x => x.collection_type === 'Active').length };
 }
 
 function renderEngHeader() {
@@ -1453,7 +1460,7 @@ function renderEngHeader() {
   const stats = [
     ['Artifacts', array(e.artifacts).length, ''], ['Findings', c.total, ''], ['Verified', c.verified, 'ok'],
     ['Pending', c.pending, c.pending ? 'warn' : ''], ['Needs edit', c.edit, c.edit ? 'warn' : ''],
-    ['Hallucination', c.halluc, c.halluc ? 'bad' : ''], ['AI-enriched', c.ai, ''],
+    ['Hallucination', c.halluc, c.halluc ? 'bad' : ''], ['AI-enriched', c.ai, ''], ['Active', c.active, c.active ? 'ok' : ''],
   ];
   $('#eng-stats').innerHTML = stats.map(([k, v, tone], i) => `<div class="eng-stat ${tone}" style="--i:${i}"><div class="k">${k}</div><div class="v" data-count="${v}">0</div></div>`).join('');
   $$('#eng-stats .v').forEach(el => countUp(el, Number(el.dataset.count)));
@@ -1489,7 +1496,8 @@ function findingMatches(f) {
   const { sev, review, source, q } = eng.filters;
   if (sev !== 'all' && sevKey(f.severity) !== sev) return false;
   if (review && f.review_status !== review) return false;
-  if (source && f.source_type !== source) return false;
+  if (source === 'Active' && f.collection_type !== 'Active') return false;
+  if (source && source !== 'Active' && f.source_type !== source) return false;
   if (eng.filters.art && String(f.artifact_id) !== eng.filters.art) return false;
   if (q && !`${f.title} ${f.asset || ''} ${f.rule_id || ''} ${f.cwe_owasp || ''}`.toLowerCase().includes(q)) return false;
   return true;
@@ -1498,6 +1506,7 @@ function findingMatches(f) {
 function reviewCard(f, index) {
   const sev = sevKey(f.severity), ev = array(f.evidence);
   const ai = f.source_type === 'AI-Enriched';
+  const active = f.collection_type === 'Active';
   const aiFields = array(f.ai_fields);
   const art = array(eng.current.artifacts).find(a => a.id === f.artifact_id);
   return `<article class="finding-card rv-card" tabindex="0" data-fid="${f.id}" data-sev="${sev}" data-review="${esc(f.review_status)}" style="--i:${Math.min(index, 12)}" aria-label="${esc(f.severity)} finding: ${esc(f.title)}. Review status ${esc(f.review_status)}. Press V, E or H to review.">
@@ -1505,6 +1514,7 @@ function reviewCard(f, index) {
     <div class="rv-meta">
       <span class="tag ${REVIEW_TONE[f.review_status] || 'mute'}">${esc(f.review_status)}</span>
       <span class="tag ${ai ? 'ai' : 'brand'}">${ai ? 'AI-Enriched' : 'Deterministic'}</span>
+      ${active ? '<span class="tag active">Active</span>' : ''}
       <span class="tag mute">${esc(f.confidence || 'Firm')}</span>
       ${f.cvss_score != null ? `<span class="tag mute">CVSS ${esc(f.cvss_score)}</span>` : ''}
       ${f.asset ? `<span class="tag mute" title="Asset">${esc(String(f.asset).slice(0, 60))}</span>` : ''}
@@ -1548,7 +1558,7 @@ function renderEngFindings({ keepOpen = true } = {}) {
   $$('#eng-findings .rv-card').forEach(c => { if (open.has(c.dataset.fid)) $('details', c).open = true; });
 }
 
-function renderEngAll() { renderEngHeader(); renderEngArtifacts(); renderEngFindings(); renderEngExtras(); }
+function renderEngAll() { renderEngHeader(); renderEngArtifacts(); renderEngFindings(); renderEngExtras(); renderActiveAuthorizationStatus(); renderActiveAudit(); }
 
 /* ---------- finding updates ---------- */
 async function patchFinding(id, changes, { quiet = false } = {}) {
@@ -1656,7 +1666,9 @@ $('#eng-search').addEventListener('input', renderEngList);
 $('#eng-refresh').addEventListener('click', () => loadEngagements());
 $('#eng-list').addEventListener('click', e => {
   const item = e.target.closest('[data-eng-id]');
-  if (item) selectEngagement(Number(item.dataset.engId));
+  if (!item) return;
+  if (eng.activeStreaming) { toast('Stop the active scan before switching engagements.', 'info'); return; }
+  selectEngagement(Number(item.dataset.engId));
 });
 
 /* ---------- create / delete ---------- */
@@ -1678,6 +1690,7 @@ $('#eng-create').addEventListener('submit', async e => {
 $('#eng-delete').addEventListener('click', async () => {
   const e = eng.current;
   if (!e) return;
+  if (eng.activeStreaming) { toast('Stop the active scan before deleting this engagement.', 'info'); return; }
   const n = array(e.findings).length;
   if (!window.confirm(`Delete engagement “${e.name}” with ${array(e.artifacts).length} artifact(s) and ${n} finding(s)?\nThis permanently removes it from the local database and cannot be undone.`)) return;
   try {
@@ -1851,7 +1864,7 @@ async function refreshCurrent() {
 }
 
 $('#eng-analyze').addEventListener('click', async () => {
-  if (!eng.current || eng.streaming) return;
+  if (!eng.current || eng.streaming || eng.activeStreaming) return;
   if (eng.src === 'upload') { runQueue(); return; }
   let req;
   try { req = buildAnalyzeRequest(); } catch (err) { toast(err.message, 'info'); return; }
@@ -1865,7 +1878,7 @@ $('#eng-cancel').addEventListener('click', () => eng.abort?.abort());
 
 $('#eng-art-body').addEventListener('click', async e => {
   const btn = e.target.closest('[data-enrich]');
-  if (!btn || eng.streaming) return;
+  if (!btn || eng.streaming || eng.activeStreaming) return;
   const maxAi = Number($('#eng-maxai').value) || 6;
   const model = encodeURIComponent($('#eng-model').value);
   setLoading(btn, true);
@@ -1873,6 +1886,213 @@ $('#eng-art-body').addEventListener('click', async e => {
     await runEngStream(`/api/artifacts/${Number(btn.dataset.enrich)}/enrich?model=${model}&max_ai=${maxAi}`,
       { method: 'POST', headers: sessionHeaders() }, `Stage 2 re-run (${$('#eng-model').value}, top ${maxAi})`);
   } finally { setLoading(btn, false); }
+});
+
+/* ---------- Active Mode: authorization, WSL execution, Hexstrike import ---------- */
+function fillActiveScopeForm() {
+  if (!eng.current) return;
+  const platform = eng.current.scope_platform || 'Private lab';
+  const select = $('#active-platform');
+  if (!Array.from(select.options).some(o => o.value === platform)) select.add(new Option(platform, platform));
+  select.value = platform;
+  $('#active-scope-text').value = eng.current.scope_text || '';
+  $('#active-authorized').checked = !!eng.current.active_authorized;
+  renderActiveAuthorizationStatus();
+}
+
+function renderActiveAuthorizationStatus() {
+  const ready = !!eng.current?.active_ready;
+  const badge = $('#active-auth-badge');
+  badge.textContent = ready ? 'Scope authorized' : 'Authorization required';
+  badge.className = `tag ${ready ? 'active' : 'warn'}`;
+  $('#active-scope-status').textContent = ready
+    ? `${eng.current.scope_platform || 'Lab'} · confirmed ${fmtDate(eng.current.authorization_at)}`
+    : 'No active authorization saved.';
+  $('#active-run').disabled = !ready || eng.activeStreaming;
+}
+
+function renderActiveAudit() {
+  const commands = array(eng.current?.active_commands);
+  $('#active-command-count').textContent = commands.length;
+  $('#active-command-body').innerHTML = commands.length ? commands.map(c => `<tr>
+    <td>${esc(fmtDate(c.created_at))}</td><td><span class="tag mute">${esc(c.tool)}</span></td>
+    <td>${esc(c.target)}</td><td><span class="tag ${c.status === 'Completed' || c.status === 'Imported' ? 'active' : c.status === 'Running' ? 'warn' : 'bad'}">${esc(c.status)}</span></td>
+    <td><code class="audit-command">${esc(c.command_text)}</code>${c.error ? `<small class="audit-error">${esc(c.error)}</small>` : ''}</td>
+  </tr>`).join('') : '<tr><td colspan="5" class="muted">No active commands recorded.</td></tr>';
+}
+
+async function loadActiveTools(force = false) {
+  if ((eng.activeToolsLoaded && !force) || eng.activeToolsLoading) return;
+  eng.activeToolsLoading = true;
+  try {
+    const data = await api('/api/active/tools');
+    Object.entries(data.tools || {}).forEach(([tool, info]) => {
+      const status = $(`[data-tool-status="${tool}"]`), input = $(`[data-active-tool][value="${tool}"]`);
+      const installed = !!info.installed;
+      if (status) { status.textContent = installed ? 'WSL ready' : 'missing'; status.className = installed ? 'tool-ready' : 'tool-missing'; }
+      if (input) { input.disabled = !installed; if (!installed) input.checked = false; }
+    });
+    eng.activeToolsLoaded = true;
+    const missing = Object.entries(data.tools || {}).filter(([, v]) => !v.installed).map(([k]) => k);
+    $('#active-tools-status').textContent = missing.length ? `missing: ${missing.join(', ')}` : 'all selected tools available';
+  } catch (err) {
+    $('#active-tools-status').textContent = `WSL check failed: ${err.message}`;
+  } finally { eng.activeToolsLoading = false; }
+}
+
+const TOOL_PROFILES = {
+  network: ['subfinder', 'httpx', 'nmap', 'enum4linux', 'ffuf'],
+  web: ['nmap', 'whatweb', 'wafw00f', 'katana', 'ffuf', 'arjun', 'dalfox', 'sqlmap', 'nikto', 'nuclei'],
+  ad: ['nmap', 'enum4linux-ng', 'smbmap', 'ldapdomaindump', 'bloodhound', 'certipy', 'dnsrecon'],
+};
+$$('[data-tool-profile]').forEach(btn => btn.addEventListener('click', () => {
+  const selected = new Set(TOOL_PROFILES[btn.dataset.toolProfile] || []);
+  $$('[data-active-tool]').forEach(input => { input.checked = !input.disabled && selected.has(input.value); });
+  if (btn.dataset.toolProfile === 'ad') $('#active-ad-domain').focus();
+  else if (btn.dataset.toolProfile === 'web') $('#active-web-url').focus();
+  else $('#active-target').focus();
+}));
+
+function activeLog(cls, iconName, html, meta = '') {
+  const li = document.createElement('li');
+  li.className = cls;
+  li.innerHTML = `${icon(iconName)}<span>${html}</span><small>${esc(meta)}</small>`;
+  $('#active-stream-log').append(li);
+  li.scrollIntoView({ block: 'nearest' });
+  return li;
+}
+
+function setActivePipe(states) {
+  Object.entries(states).forEach(([step, state]) => {
+    const item = $(`#active-pipeline [data-step="${step}"]`);
+    if (item) item.dataset.state = state;
+  });
+}
+
+function resetActivePipe() { $$('#active-pipeline li').forEach(li => { delete li.dataset.state; }); }
+
+$('#active-scope-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!eng.current) return;
+  if (!$('#active-authorized').checked) { toast('Explicit authorization confirmation is required.', 'error'); $('#active-authorized').focus(); return; }
+  const btn = $('#active-save-scope');
+  setLoading(btn, true);
+  try {
+    const updated = await api(`/api/engagements/${eng.current.id}/active/scope`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope_text: $('#active-scope-text').value, platform: $('#active-platform').value, authorized: true }),
+    });
+    eng.current = updated;
+    fillActiveScopeForm(); renderEngAll();
+    toast('Authorization and Scope Guard saved.', 'success');
+  } catch (err) { toast(err.message, 'error', 6000); $('#active-scope-status').textContent = err.message; }
+  finally { setLoading(btn, false); }
+});
+
+$('#active-run').addEventListener('click', async () => {
+  if (!eng.current || eng.activeStreaming || eng.streaming) return;
+  if (!eng.current.active_ready) { toast('Save authorization and scope first.', 'error'); return; }
+  const tools = $$('[data-active-tool]:checked').map(input => input.value);
+  if (!tools.length) { toast('Select at least one available tool.', 'info'); return; }
+  const target = $('#active-target').value.trim();
+  if (!target) { toast('Enter the authorized network target.', 'info'); $('#active-target').focus(); return; }
+  const body = {
+    target, web_url: $('#active-web-url').value.trim() || null, tools,
+    model: $('#eng-model').value, max_ai: Number($('#eng-maxai').value),
+    ad_domain: $('#active-ad-domain').value.trim() || null,
+    ad_username: $('#active-ad-username').value.trim() || null,
+    ad_password: $('#active-ad-password').value || null,
+  };
+  eng.activeStreaming = true;
+  eng.activeAbort = new AbortController();
+  $('#active-run').disabled = true; $('#active-cancel').hidden = false;
+  $('#active-stream').hidden = false; $('#active-stream').classList.add('running');
+  $('#active-stream-log').innerHTML = ''; $('#active-output').textContent = '';
+  $('#active-stream-meta').textContent = `${tools.length} selected tool(s) · ${body.max_ai ? `AI top ${body.max_ai}` : 'deterministic only'}`;
+  resetActivePipe(); setActivePipe({ scope: 'run' });
+  const outputLines = [];
+  let final = null;
+  try {
+    await sseFetch(`/api/engagements/${eng.current.id}/active/scan`, {
+      method: 'POST', headers: sessionHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body), signal: eng.activeAbort.signal,
+    }, (event, data) => {
+      if (event === 'scan_start') {
+        setActivePipe({ scope: 'done', command: 'wait', output: 'wait', stage1: 'wait', guard: 'wait' });
+        activeLog('ok', 'shield', `<b>Scope Guard passed</b> · ${esc(data.target)}<br><code>${esc(data.scope).replace(/\n/g, '<br>')}</code>`);
+      } else if (event === 'command') {
+        setActivePipe({ command: 'run', output: 'wait' });
+        activeLog('run', 'terminal', `<b>${esc(data.tool)}</b><br><code>${esc(data.command)}</code>`, `timeout ${data.timeout}s`);
+        $('#active-output').textContent = '';
+        outputLines.length = 0;
+      } else if (event === 'output') {
+        setActivePipe({ command: 'done', output: 'run' });
+        outputLines.push(data.line);
+        if (outputLines.length > 200) outputLines.shift();
+        const consoleEl = $('#active-output');
+        consoleEl.textContent = outputLines.join('\n');
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+      } else if (event === 'command_done') {
+        const ok = data.status === 'Completed';
+        setActivePipe({ command: ok ? 'done' : 'bad', output: ok ? 'done' : 'bad' });
+        activeLog(ok ? 'ok' : 'warn', ok ? 'check' : 'alert', `<b>${esc(data.tool)}</b> · ${esc(data.status)}${data.reason ? ` · ${esc(data.reason)}` : ''}`, data.exit_code == null ? '' : `exit ${data.exit_code}`);
+      } else if (event === 'stage1') {
+        setActivePipe({ command: 'done', output: 'done', stage1: 'done' });
+        mergeStage1(data);
+        activeLog('ok', 'check', `<b>Stage 1 · ${esc(data.tool)}</b> · ${array(data.findings).length} Active finding(s) saved with file:line evidence`, `${Number(data.stage1_ms || 0).toFixed(1)} ms`);
+      } else if (event === 'stage2_start') {
+        setActivePipe({ guard: data.total ? 'run' : 'skip' });
+        activeLog('run', 'pulse', `Grounding Guard · local AI enrichment for ${data.total} finding(s)`);
+      } else if (event === 'result') {
+        const accepted = array(data.accepted_fields).length > 0;
+        if (data.finding) applyFindingUpdate(data.finding);
+        activeLog(accepted ? 'ok' : 'warn', accepted ? 'check' : 'alert', `${accepted ? 'AI accepted' : 'AI rejected / unchanged'} · <b>${esc(data.finding?.title || data.finding_id)}</b>`);
+        array(data.rejections).slice(0, 2).forEach(note => activeLog('warn', 'shield', `Guard: ${esc(note)}`));
+      } else if (event === 'done' && !data.run_id) {
+        setActivePipe({ guard: 'done' });
+      } else if (event === 'done' && data.run_id) {
+        final = data;
+        setActivePipe({ scope: 'done', command: 'done', output: 'done', stage1: 'done', guard: body.max_ai ? 'done' : 'skip' });
+        activeLog('ok', 'check', `<b>Scan complete</b> · ${data.artifacts} artifact(s) · ${data.findings} finding(s) · ${data.failed} failed step(s)`);
+      } else if (['tool_error', 'tool_skipped', 'artifact_skipped', 'artifact_error', 'artifact_warning', 'scope_filter'].includes(event)) {
+        activeLog('warn', event === 'scope_filter' ? 'shield' : 'alert', `<b>${esc(data.tool || 'Scope Guard')}</b> · ${esc(data.reason || '')}${data.blocked ? ` · ${data.blocked} blocked` : ''}`);
+      } else if (event === 'scan_error') {
+        setActivePipe({ command: 'bad' });
+        activeLog('bad', 'x', `<b>${esc(data.guard || 'Active scan')}</b> · ${esc(data.reason)}`);
+      } else if (event === 'error') {
+        activeLog('warn', 'alert', `Kept deterministic finding: ${esc(data.reason || 'model unavailable')}`);
+      }
+    });
+    if (final) toast(`Active scan complete · ${final.artifacts} artifacts · ${final.findings} findings.`, final.failed ? 'info' : 'success', 5000);
+  } catch (err) {
+    if (err.name === 'AbortError') activeLog('warn', 'alert', 'Live view stopped. The WSL timeout remains the execution backstop; completed artifacts are already saved.');
+    else { activeLog('bad', 'x', esc(err.message)); toast(err.message, 'error', 6500); }
+  } finally {
+    eng.activeStreaming = false; eng.activeAbort = null;
+    $('#active-ad-password').value = '';
+    $('#active-stream').classList.remove('running'); $('#active-cancel').hidden = true;
+    await refreshCurrent();
+    renderActiveAuthorizationStatus();
+  }
+});
+$('#active-cancel').addEventListener('click', () => eng.activeAbort?.abort());
+
+$('#active-import').addEventListener('click', async () => {
+  if (!eng.current?.active_ready) { toast('Save authorization and scope before importing Active output.', 'error'); return; }
+  const file = $('#active-import-file').files[0];
+  if (!file) { toast('Choose a saved Active or Hexstrike output file.', 'info'); return; }
+  if (file.size > 2 * 1024 * 1024) { toast('Active output is limited to 2 MiB.', 'error'); return; }
+  const btn = $('#active-import'); setLoading(btn, true);
+  const body = new FormData();
+  body.append('file', file); body.append('filename', file.name); body.append('artifact_type', $('#active-import-type').value);
+  try {
+    const result = await api(`/api/engagements/${eng.current.id}/active/import`, { method: 'POST', body });
+    mergeStage1(result);
+    await refreshCurrent();
+    $('#active-import-file').value = '';
+    toast(`Imported ${file.name} · ${array(result.findings).length} Active finding(s) saved.`, 'success');
+  } catch (err) { toast(err.message, 'error', 6000); }
+  finally { setLoading(btn, false); }
 });
 
 /* ---------- AD graph (scoped to this engagement) ---------- */
@@ -1963,15 +2183,16 @@ $('#eng-export').addEventListener('click', async () => {
 
 function loadEngagementsView() {
   fillEngSamples();
+  loadActiveTools();
   if (!eng.loaded) loadEngagements();
   else if (eng.cy) { eng.cy.resize(); eng.cy.fit(undefined, 30); }
 }
 
 /* ================================================================
-   11c. Engagement workspace v1.3: tabs, overview, multi-file queue,
+   11c. Engagement workspace v1.5: tabs, overview, multi-file queue,
         pipeline stepper and in-artifact evidence viewer
    ================================================================ */
-const ENG_TABS = ['overview', 'evidence', 'findings', 'artifacts', 'graph', 'report'];
+const ENG_TABS = ['overview', 'evidence', 'active', 'findings', 'artifacts', 'graph', 'report'];
 const SEV_WEIGHT = { Critical: 10, High: 6, Medium: 3, Low: 1, Info: 0 };
 
 function setEngTab(name, { focus = false, silent = false } = {}) {
@@ -2017,6 +2238,7 @@ document.addEventListener('click', e => {
   if (go) setEngTab(go.dataset.gotoTab);
 });
 $('#eng-quick-add').addEventListener('click', () => setEngTab('evidence'));
+$('#eng-quick-scan').addEventListener('click', () => setEngTab('active'));
 
 function setGraphTab(visible) {
   $('#eng-graph-card').hidden = !visible;
@@ -2081,8 +2303,9 @@ function renderOverview() {
   $('#ov-review-bar').innerHTML = parts.map(([k, v, t]) => v ? `<span class="${t}" style="flex:${v}" title="${k}: ${v}"></span>` : '').join('');
   $('#ov-review-bar').setAttribute('aria-label', parts.map(([k, v]) => `${k} ${v}`).join(', '));
   $('#ov-review-legend').innerHTML = parts.map(([k, v, t]) => `<li><i class="${t}"></i>${k}<b>${v}</b></li>`).join('');
-  $('#ov-det').textContent = f.filter(z => z.source_type !== 'AI-Enriched').length;
+  $('#ov-det').textContent = f.filter(z => z.source_type === 'Deterministic').length;
   $('#ov-ai').textContent = c.ai;
+  $('#ov-active').textContent = c.active;
   $('#ov-conf').textContent = f.filter(z => z.confidence === 'Confirmed').length;
 
   const top = f.filter(z => z.review_status !== 'Hallucination')
@@ -2194,7 +2417,7 @@ $('#eng-findings').addEventListener('click', async e => {
 
 /* ---------- multi-file drop queue ---------- */
 const TYPE_HINT = [[/\.apk$/i, 'Android APK'], [/\.zip$/i, 'Source ZIP'], [/\.(nmap|gnmap)$/i, 'Nmap'], [/\.xml$/i, 'XML (Nmap / Burp / manifest)'],
-  [/\.json$/i, 'JSON (BloodHound)'], [/\.(http|req)$/i, 'HTTP capture'], [/\.(java|kt)$/i, 'Android source'], [/./, 'Text evidence']];
+  [/\.jsonl?$/i, 'JSON / JSONL (BloodHound / active tools)'], [/\.(http|req)$/i, 'HTTP capture'], [/\.(java|kt)$/i, 'Android source'], [/./, 'Text evidence']];
 const typeHint = name => TYPE_HINT.find(([re]) => re.test(name))[1];
 
 function addToQueue(files) {

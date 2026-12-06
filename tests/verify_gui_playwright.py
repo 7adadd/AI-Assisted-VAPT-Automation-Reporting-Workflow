@@ -30,7 +30,7 @@ def main() -> int:
 
         page.goto(BASE, wait_until="networkidle")
         page.wait_for_timeout(450)
-        assert "AegisVAPT" in page.title(), page.title()
+        assert "CYVEX" in page.title(), page.title()
         expected = ["analyzer", "engagements", "dashboard", "graph", "reports"]
         assert page.locator('#btn-import, #in-url, #btn-solve, #solve-url, #view-solver').count() == 0
         assert page.locator('#src-seg [data-src="sample"]').count() == 1

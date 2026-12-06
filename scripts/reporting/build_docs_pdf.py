@@ -202,22 +202,22 @@ def build_html() -> None:
   </div>
 
   <div class="cover-foot">
-    <span>AegisVAPT v1.1 &nbsp;&middot;&nbsp; November 2026</span>
+    <span>CYVEX v1.1 &nbsp;&middot;&nbsp; November 2026</span>
     <span>github.com/7adadd/AI-Assisted-VAPT-Automation-Reporting-Workflow</span>
   </div>
 </div>
 
 <div class="toc">
   <h1>Contents</h1>
-  <div class="lead">AI-Assisted VAPT Automation and Reporting Workflow (AegisVAPT) &mdash; project documentation</div>
+  <div class="lead">AI-Assisted VAPT Automation and Reporting Workflow (CYVEX) &mdash; project documentation</div>
   <table class="toc">{''.join(toc_rows)}</table>
 
   <div class="control">
     <h3>Document Control</h3>
     <dl class="control-l">
-      <div class="row"><dt>Project</dt><dd>AegisVAPT — AI-Assisted VAPT Automation and Reporting Workflow (DEPI Project 5)</dd></div>
+      <div class="row"><dt>Project</dt><dd>CYVEX — AI-Assisted VAPT Automation and Reporting Workflow (DEPI Project 5)</dd></div>
       <div class="row"><dt>Owner</dt><dd>@7adadd</dd></div>
-      <div class="row"><dt>Status</dt><dd>Completed &mdash; Final Delivery (Weeks 1&ndash;4 + AegisVAPT Workbench)</dd></div>
+      <div class="row"><dt>Status</dt><dd>Completed &mdash; Final Delivery (Weeks 1&ndash;4 + CYVEX Workbench)</dd></div>
       <div class="row"><dt>Review cycle</dt><dd>Updated at each weekly checkpoint</dd></div>
       <div class="row"><dt>Classification</dt><dd>Educational &mdash; self-owned lab environment only</dd></div>
     </dl>

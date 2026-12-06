@@ -1,4 +1,4 @@
-# AegisVAPT demo pack: fresh evidence for a live demo
+# CYVEX demo pack: fresh evidence for a live demo
 
 These files have never been loaded into `lab/aegis_vapt.db` and are not bundled samples. Upload them live in front of the
 instructor, so the results come from the engine and not from a saved database.
