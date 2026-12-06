@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env python3
 """Offline FastAPI tests through TestClient; no server/Ollama/network writes."""
 from __future__ import annotations
@@ -185,7 +187,5 @@ class LocalAPITests(unittest.TestCase):
             self.assertTrue(response.json()["findings"])
         self.assertEqual(no_key.json()["provider_status"], "unavailable")
         self.assertTrue(any("key missing" in note.lower() for note in no_key.json()["warnings"]))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
