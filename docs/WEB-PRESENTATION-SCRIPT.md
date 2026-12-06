@@ -1,4 +1,3 @@
-# Presentation Speaker Script — CYVEX Web Track (Slides 13, 14, 15 & 16)
 
 > **Deck:** `deliverables/CYVEX-DEPI-Project5-Defense.pptx` (**CYVEX v1.5** — Team 2 | `CAI5_ISS3_S3`)  
 > **Important Note:** In this updated **CYVEX** deck (23 slides total), the **Web Application Security** track expanded from 3 slides to **4 slides**: **Slides 13, 14, 15, and 16** (`Week 3 · Web (1 of 4)` through `Week 3 · Web (4 of 4)`). All 4 slides are fully scripted below.  
