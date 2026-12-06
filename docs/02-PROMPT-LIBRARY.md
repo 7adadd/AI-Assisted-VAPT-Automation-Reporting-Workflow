@@ -1,7 +1,7 @@
 # 02 — Prompt Library (Standard + Starter Templates)
 
 The prompt library is a **Week-1 deliverable** and the heart of the workflow.
-Templates live in `prompts/<phase>/` as versioned Markdown files; this document defines the standard and ships the starter set (target: **≥20 templates** by end of Week 1).
+Templates live in `prompts/<phase>/` as versioned Markdown files; this document defines the standard  ships the starter set (target: **≥20 templates** by end of Week 1).
 
 ---
 
